@@ -4,17 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Release 0.1.2"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   retrieve-release-asset:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the published release asset
