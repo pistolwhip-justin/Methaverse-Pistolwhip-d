@@ -16,7 +16,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Methaverse"
+        android:label="Methaverse Pistolwhip'd"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
