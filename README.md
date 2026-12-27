@@ -55,6 +55,7 @@ gradle/wrapper/
 .github/workflows/
   release-0.1.0.yml
   verify-release-build.yml
+  retrieve-release-apk.yml
 ```
 
 ## 🛠️ Build
