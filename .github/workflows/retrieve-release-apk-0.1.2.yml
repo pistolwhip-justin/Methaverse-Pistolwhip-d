@@ -1,6 +1,9 @@
 name: Retrieve exact 0.1.2 release APK for ChatGPT attachment
 
 on:
+  push:
+    branches: [main]
+  workflow_dispatch:
   workflow_run:
     workflows: ["Release 0.1.2"]
     types: [completed]
