@@ -115,7 +115,7 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
 - Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
-- Version 0.1.4 unfiltered BLE discovery fix: implemented; automated build/test and physical Samsung validation pending.
+- Version 0.1.4: Gradle unit tests, APK assembly, APK archive integrity, GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. Physical Samsung BLE behavior remains pending.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
