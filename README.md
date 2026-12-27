@@ -1,6 +1,6 @@
 # 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.1-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.2-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -10,17 +10,21 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 ## 🚧 Current phase — Phase 1 test build
 
-**Release:** [Methaverse Pistolwhip'd 0.1.1](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.1)
+**Current test release:** [Methaverse Pistolwhip'd 0.1.2](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.2)
 
-### 0.1.1 changes
+### 0.1.2 test release
 
-- Receiver startup now checks the Bluetooth Connect and Bluetooth Advertise permissions before touching the BLE GATT server or advertiser.
-- Receiver startup reports its actual progress in the app, including GATT server opening, service registration, and Android advertising callback results.
-- Advertising failures display a human-readable reason and the Android error code in the app, rather than relying only on a notification.
+This is the current Phase 1 test APK. It carries forward the BLE advertising/discovery fixes and the requested user-facing app name from 0.1.1. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
+
+### BLE fixes included
+
+- Receiver startup checks Bluetooth Connect and Bluetooth Advertise permissions before starting the BLE GATT server or advertiser.
+- Receiver startup reports its progress in the app, including GATT server opening, service registration, and Android advertising callback results.
+- Advertising failures display a human-readable reason and Android error code in the app, not just a notification.
 - The receiver reports **READY** only after Android confirms that BLE advertising has started.
 - Controller discovery uses a Bluetooth service UUID scan filter and stops after 20 seconds with an explicit no-receiver-found message.
-- Bluetooth scan failures, connection failures, and GATT service-discovery failures now display actionable status messages.
-- The user-facing app name is now **Methaverse Pistolwhip'd**.
+- Bluetooth scan failures, connection failures, and GATT service-discovery failures display actionable status messages.
+- The user-facing app name is **Methaverse Pistolwhip'd**.
 
 ### Phase 1 functionality
 
@@ -33,18 +37,18 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 - Stopping the alarm restores the previous alarm-stream volume.
 - The local Bluetooth path does not require internet access on either phone.
 
-**CI verification:** The release workflow runs Gradle unit tests and assembles the debug APK. The exact release tag is checked against the source commit used by the build. The separate retrieval workflow downloads the published release asset and verifies its SHA-256 and APK archive integrity.
+**Automated verification:** The dedicated release workflow runs Gradle unit tests, assembles the debug APK, checks APK archive integrity, publishes the release assets, and verifies that the release tag resolves to the exact build commit. A second workflow retrieves the published APK and checks its SHA-256.
 
 **Physical-device validation still required:** Receiver advertising on the Samsung A17, controller discovery on the other phone, first-time bonding, reconnection, alarm sound/vibration, stop behavior, volume restoration, background survival, screen-off behavior, and DND/silent behavior. A successful CI build does not prove these device behaviors.
 
 ## 🧭 How to test
 
-1. Install the same 0.1.1 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.1.
+1. Install the same 0.1.2 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.2.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
 5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
-6. The controller searches for up to 20 seconds. If no receiver is found, it now reports that instead of scanning forever. Check that the receiver still displays READY before retrying.
+6. The controller searches for up to 20 seconds. If no receiver is found, it reports that instead of scanning forever. Check that the receiver still displays READY before retrying.
 7. Approve Android's Bluetooth pairing/bonding prompt if shown.
 8. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
 9. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
@@ -68,9 +72,11 @@ gradle/wrapper/
 .github/workflows/
   release-0.1.0.yml
   release-0.1.1.yml
+  release-0.1.2.yml
   verify-release-build.yml
   retrieve-release-apk.yml
   retrieve-release-apk-0.1.1.yml
+  retrieve-release-apk-0.1.2.yml
 ```
 
 ## 🛠️ Build
@@ -95,10 +101,11 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 
 ## 🧪 Validation status
 
-- Receiver permission gating and status reporting: implemented; automated build verification pending.
-- Controller scan timeout and diagnostics: implemented; automated build verification pending.
+- Receiver permission gating and status reporting: implemented.
+- Controller scan timeout and diagnostics: implemented.
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
-- Unit tests and debug APK build: to be verified by GitHub Actions for v0.1.1.
+- Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
+- Version 0.1.2 exact-source release build and tag verification: pending this release workflow.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
