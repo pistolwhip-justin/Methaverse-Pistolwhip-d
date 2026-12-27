@@ -21,10 +21,9 @@ jobs:
           mkdir -p release
           gh release download v0.1.2 --repo "${{ github.repository }}" --pattern "Methaverse-Pistolwhipd-0.1.2-debug.apk" --dir release
           gh release download v0.1.2 --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir release
-          cd release
-          sha256sum --check SHA256SUMS.txt
-          file Methaverse-Pistolwhipd-0.1.2-debug.apk
-          unzip -t Methaverse-Pistolwhipd-0.1.2-debug.apk
+          sha256sum --check release/SHA256SUMS.txt
+          file release/Methaverse-Pistolwhipd-0.1.2-debug.apk
+          unzip -t release/Methaverse-Pistolwhipd-0.1.2-debug.apk
 
       - name: Upload the exact published APK and checksum
         uses: actions/upload-artifact@v4
