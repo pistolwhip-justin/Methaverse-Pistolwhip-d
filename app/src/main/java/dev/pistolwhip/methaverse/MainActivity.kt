@@ -11,7 +11,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
@@ -24,7 +23,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -51,12 +49,17 @@ class MainActivity : Activity() {
     private var connectedAddress: String? = null
     private var bondReceiverRegistered = false
     private var scanCallback: ScanCallback? = null
+    private var scanAdvertisementCount = 0
     private var pendingReceiverStart = false
     private var pendingScanStart = false
 
     private val scanTimeout = Runnable {
         stopScanning()
-        status.text = "No Methaverse receiver found within 20 seconds. Make sure the other phone says READY and is advertising, then try again."
+        status.text = if (scanAdvertisementCount == 0) {
+            "No nearby Bluetooth LE advertisements were reported by Android in 20 seconds. Check that Bluetooth is on for both phones, keep them nearby, and retry."
+        } else {
+            "Android saw $scanAdvertisementCount nearby Bluetooth LE advertisement packets, but none contained the Methaverse service. The other phone may say READY while its signal is not reaching this scanner. Keep the phones nearby and retry."
+        }
         scanButton.isEnabled = true
     }
 
@@ -262,11 +265,16 @@ class MainActivity : Activity() {
         stopScanning()
         ringButton.isEnabled = false
         stopButton.isEnabled = false
-        status.text = "Searching for a Methaverse receiver (20-second limit)…"
+        scanAdvertisementCount = 0
+        status.text = "Searching nearby Bluetooth LE advertisements for Methaverse (20-second limit)…"
         scanButton.isEnabled = false
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
+                scanAdvertisementCount++
+                val advertisedUuids = result.scanRecord?.serviceUuids?.map { it.uuid }
+                if (!CommandProtocol.isMethaverseAdvertisement(advertisedUuids)) return
+
                 try {
                     scanner.stopScan(this)
                 } catch (_: Exception) {
@@ -290,9 +298,10 @@ class MainActivity : Activity() {
         }
         scanCallback = callback
         try {
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(serviceUuid)).build()
+            // Some Android Bluetooth stacks mishandle offloaded 128-bit service-UUID filters.
+            // Scan without a hardware filter and match the advertised UUID in the app instead.
             val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-            scanner.startScan(listOf(filter), settings, callback)
+            scanner.startScan(null, settings, callback)
             mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
         } catch (e: SecurityException) {
             scanCallback = null
