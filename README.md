@@ -1,6 +1,6 @@
-# 📱 Methaverse
+# 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.0-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.1-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -10,11 +10,22 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 ## 🚧 Current phase — Phase 1 test build
 
-**Release:** [Methaverse 0.1.0](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.0)
+**Release:** [Methaverse Pistolwhip'd 0.1.1](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.1)
 
-Implemented:
-- Receiver role advertises a Bluetooth LE GATT service.
-- Controller role scans for that service and connects.
+### 0.1.1 changes
+
+- Receiver startup now checks the Bluetooth Connect and Bluetooth Advertise permissions before touching the BLE GATT server or advertiser.
+- Receiver startup reports its actual progress in the app, including GATT server opening, service registration, and Android advertising callback results.
+- Advertising failures display a human-readable reason and the Android error code in the app, rather than relying only on a notification.
+- The receiver reports **READY** only after Android confirms that BLE advertising has started.
+- Controller discovery uses a Bluetooth service UUID scan filter and stops after 20 seconds with an explicit no-receiver-found message.
+- Bluetooth scan failures, connection failures, and GATT service-discovery failures now display actionable status messages.
+- The user-facing app name is now **Methaverse Pistolwhip'd**.
+
+### Phase 1 functionality
+
+- Receiver role hosts a Bluetooth LE GATT service.
+- Controller role discovers that service and connects.
 - First connection requests Android Bluetooth bonding.
 - Alarm command characteristic requires an encrypted Bluetooth connection.
 - Controller sends alarm-start and alarm-stop commands.
@@ -22,21 +33,23 @@ Implemented:
 - Stopping the alarm restores the previous alarm-stream volume.
 - The local Bluetooth path does not require internet access on either phone.
 
-**CI verification:** GitHub Actions completed successfully; the Gradle build, unit tests, and debug APK assembly passed. The release tag `v0.1.0` was verified to point to the exact source commit used by the build.
+**CI verification:** The release workflow runs Gradle unit tests and assembles the debug APK. The exact release tag is checked against the source commit used by the build. The separate retrieval workflow downloads the published release asset and verifies its SHA-256 and APK archive integrity.
 
-**Not yet verified:** Physical-device pairing, reconnection, background survival, screen-off behavior, DND/silent behavior, actual audible volume, and volume restoration on the target Samsung phones. A successful CI build is not proof of these device behaviors.
+**Physical-device validation still required:** Receiver advertising on the Samsung A17, controller discovery on the other phone, first-time bonding, reconnection, alarm sound/vibration, stop behavior, volume restoration, background survival, screen-off behavior, and DND/silent behavior. A successful CI build does not prove these device behaviors.
 
 ## 🧭 How to test
 
-1. Install the same debug APK on both Android phones.
-2. On the phone you want to find, open Methaverse and tap **MAKE THIS THE PHONE TO FIND**.
-3. Keep Bluetooth enabled and leave the receiver's foreground notification active.
-4. On the controller phone, tap **FIND / CONNECT TO HER PHONE**.
-5. Approve Android's Bluetooth pairing/bonding prompt if shown.
-6. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
-7. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
+1. Install the same 0.1.1 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.1.
+2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
+3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise).
+4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
+5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
+6. The controller searches for up to 20 seconds. If no receiver is found, it now reports that instead of scanning forever. Check that the receiver still displays READY before retrying.
+7. Approve Android's Bluetooth pairing/bonding prompt if shown.
+8. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
+9. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
 
-Both phones need Bluetooth enabled. The controller can remain completely offline. Grant Nearby Devices and notification permissions when requested.
+Both phones need Bluetooth enabled. The controller can remain completely offline. A VPN should not route or block the local Bluetooth LE connection.
 
 ## 🏗️ Repository structure
 
@@ -54,8 +67,10 @@ gradle/wrapper/
   gradle-wrapper.properties
 .github/workflows/
   release-0.1.0.yml
+  release-0.1.1.yml
   verify-release-build.yml
   retrieve-release-apk.yml
+  retrieve-release-apk-0.1.1.yml
 ```
 
 ## 🛠️ Build
@@ -80,18 +95,22 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 
 ## 🧪 Validation status
 
-- Source implementation: committed.
-- Gradle wrapper: committed.
-- Automated unit tests: passed in GitHub Actions.
-- Debug APK build: passed in GitHub Actions.
-- GitHub Release v0.1.0: published and source-tag mapping verified.
-- Physical-device install and behavior: not yet verified.
+- Receiver permission gating and status reporting: implemented; automated build verification pending.
+- Controller scan timeout and diagnostics: implemented; automated build verification pending.
+- User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
+- Unit tests and debug APK build: to be verified by GitHub Actions for v0.1.1.
+- Physical-device install and BLE behavior: not yet verified.
 
-## 📝 Modifications needed after initial device testing
+## 📝 Remaining device-test checklist
 
-- [ ] **Fix receiver advertising startup on the phone being found.** During physical testing, starting the receiver failed to start Bluetooth LE advertising. The precise Android error code/cause has not yet been captured; investigate permission handling, GATT server/service registration, and advertiser startup, then expose the actual failure in the app UI rather than relying only on the foreground notification.
-- [ ] **Make controller discovery fail visibly instead of searching indefinitely.** After the phones were manually paired, the controller still did not discover a Methaverse receiver and continued scanning without reporting a timeout or actionable failure. Add a bounded scan timeout and clear states for no receiver found, scan failure, and receiver discovery; verify that discovery succeeds only when the receiver's BLE service is actually advertising.
-- [ ] **Rename the user-facing app to `Methaverse Pistolwhip'd`** (not just `Methaverse`). Apply the canonical name consistently to the Android app label and relevant in-app branding. Verify the name in the installer, Android Settings > Apps, home screen/launcher, and app drawer. This is a pending modification; it has not been implemented or verified in the current test APK.
+- [ ] Confirm the receiver app reaches READY on the Samsung A17.
+- [ ] If startup fails, capture the complete in-app error text and Android error code.
+- [ ] Confirm the controller discovers the receiver before the 20-second timeout.
+- [ ] Confirm first-time pairing, GATT service discovery, and alarm start/stop.
+- [ ] Confirm alarm volume restoration.
+- [ ] Confirm receiver remains advertising with screen off and in background.
+- [ ] Confirm behavior with DND/silent settings and VPN enabled.
+- [ ] Verify the app name in installer, Android Settings > Apps, home screen/launcher, and app drawer.
 
 ## 🗺️ Future possibilities
 
