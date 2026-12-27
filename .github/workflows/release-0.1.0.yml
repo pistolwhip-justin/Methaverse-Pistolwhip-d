@@ -1,37 +1,46 @@
 name: Release 0.1.0
-
 on:
   push:
-    tags:
-      - "v0.1.0"
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out exact tagged source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: Check immutable release state
+        id: release_guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            asset_count="$(gh release view v0.1.0 --repo "${{ github.repository }}" --json assets --jq '.assets | map(select(.name == "Methaverse-0.1.0-debug.apk")) | length')"
+            if [ "$asset_count" = "1" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "The immutable release and expected APK already exist; leaving them unchanged."
+              exit 0
+            fi
+            echo "Release v0.1.0 exists but is incomplete or inconsistent; refusing to overwrite it."
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - name: Set up JDK 17
+        if: steps.release_guard.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Bootstrap Gradle wrapper
-        run: gradle wrapper --gradle-version 8.9
       - name: Run tests and assemble APK
+        if: steps.release_guard.outputs.skip != 'true'
         run: |
+          chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
           mkdir -p release
           cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-0.1.0-debug.apk
       - name: Create immutable GitHub Release
+        if: steps.release_guard.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
@@ -43,13 +52,14 @@ jobs:
           files: release/Methaverse-0.1.0-debug.apk
           body: |
             ## Methaverse 0.1.0 — Phase 1 test build
-
             - Initial offline Bluetooth LE receiver/controller prototype.
-            - Receiver role advertises a BLE GATT service and responds to alarm start/stop commands.
-            - Controller role scans for the receiver and sends alarm commands.
+            - Receiver advertises a BLE GATT service and accepts alarm start/stop commands only over a bonded, encrypted BLE connection.
+            - Controller scans, bonds on first connection, and sends alarm commands.
+            - Receiver raises alarm-stream volume, sounds a repeating tone, and vibrates; stop restores the previous alarm volume.
             - Debug/sideloading APK; not a production release.
-            - Physical-device validation remains required on the user's Samsung phones.
+            - Physical-device validation remains required on the Samsung phones.
       - name: Verify release tag points to source commit
+        if: steps.release_guard.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
