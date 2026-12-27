@@ -24,11 +24,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Generate Gradle wrapper
+      - name: Bootstrap Gradle wrapper
         run: gradle wrapper --gradle-version 8.9
-      - name: Run unit tests and assemble APK
+      - name: Run tests and assemble APK
         run: |
-          gradle --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
           mkdir -p release
           cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-0.1.0-debug.apk
       - name: Create immutable GitHub Release
@@ -47,8 +47,8 @@ jobs:
             - Initial offline Bluetooth LE receiver/controller prototype.
             - Receiver role advertises a BLE GATT service and responds to alarm start/stop commands.
             - Controller role scans for the receiver and sends alarm commands.
-            - Debug/sideloading APK; not a production or Play Store release.
-            - Device-only validation remains required on the user's Samsung phones.
+            - Debug/sideloading APK; not a production release.
+            - Physical-device validation remains required on the user's Samsung phones.
       - name: Verify release tag points to source commit
         env:
           GH_TOKEN: ${{ github.token }}
