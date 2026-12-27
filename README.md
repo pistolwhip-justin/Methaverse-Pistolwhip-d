@@ -87,6 +87,10 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 - GitHub Release v0.1.0: published and source-tag mapping verified.
 - Physical-device install and behavior: not yet verified.
 
+## 📝 Modifications needed after initial device testing
+
+- [ ] **Rename the user-facing app to `Methaverse Pistolwhip'd`** (not just `Methaverse`). Apply the canonical name consistently to the Android app label and relevant in-app branding. Verify the name in the installer, Android Settings > Apps, home screen/launcher, and app drawer. This is a pending modification; it has not been implemented or verified in the current test APK.
+
 ## 🗺️ Future possibilities
 
 Potential later additions include proximity feedback, flashlight signaling, configurable alarm patterns, multiple paired controllers/receivers, saved-device management, and other explicitly authorized remote actions. These are future ideas only; they do not expand Phase 1.
