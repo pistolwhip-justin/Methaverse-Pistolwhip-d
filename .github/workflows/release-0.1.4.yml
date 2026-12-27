@@ -101,6 +101,7 @@ jobs:
           test "$tag_commit_sha" = "$EXPECTED_SOURCE_SHA"
 
       - name: Upload the exact published APK for in-chat delivery
+        if: steps.release_guard.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: methaverse-published-apk-0.1.4
