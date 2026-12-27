@@ -1,0 +1,86 @@
+name: Release 0.1.1
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check immutable release state
+        id: release_guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            asset_count="$(gh release view v0.1.1 --repo "${{ github.repository }}" --json assets --jq '.assets | map(select(.name == "Methaverse-Pistolwhipd-0.1.1-debug.apk" or .name == "SHA256SUMS.txt")) | length')"
+            if [ "$asset_count" = "2" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "The immutable 0.1.1 release and both expected assets already exist; leaving them unchanged."
+              exit 0
+            fi
+            echo "Release v0.1.1 exists but is incomplete or inconsistent; refusing to overwrite it."
+            exit 1
+          fi
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v0.1.1" >/dev/null 2>&1; then
+            echo "Tag v0.1.1 already exists without the expected release; refusing to reuse it."
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run tests and assemble test APK
+        if: steps.release_guard.outputs.skip != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-Pistolwhipd-0.1.1-debug.apk
+          file release/Methaverse-Pistolwhipd-0.1.1-debug.apk
+          unzip -t release/Methaverse-Pistolwhipd-0.1.1-debug.apk
+          sha256sum release/Methaverse-Pistolwhipd-0.1.1-debug.apk | tee release/SHA256SUMS.txt
+
+      - name: Create immutable GitHub Release
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.1
+          target_commitish: ${{ github.sha }}
+          name: Methaverse Pistolwhip'd 0.1.1 — Phase 1 BLE Fix Test
+          draft: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            release/Methaverse-Pistolwhipd-0.1.1-debug.apk
+            release/SHA256SUMS.txt
+          body: |
+            ## Methaverse Pistolwhip'd 0.1.1 — Phase 1 BLE fix test
+
+            - Fixed receiver permission gating: the receiver now waits for Bluetooth Connect and Bluetooth Advertise permissions before starting.
+            - Added in-app receiver startup state and explicit GATT registration / BLE advertising errors, including Android advertising error names and codes.
+            - Added receiver readiness confirmation only after Android confirms advertising started.
+            - Added UUID-filtered controller discovery with a 20-second timeout and explicit scan failure messages.
+            - Added connection and GATT service-discovery diagnostics.
+            - Updated visible app name to Methaverse Pistolwhip'd.
+            - Debug/sideload test APK; not a production-signed release.
+            - Physical testing is still required. CI cannot verify Samsung device BLE behavior.
+
+      - name: Verify release tag points to exact source commit
+        if: steps.release_guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/${{ github.repository }}/git/ref/tags/v0.1.1 --jq '.object.sha')" = "${{ github.sha }}"
