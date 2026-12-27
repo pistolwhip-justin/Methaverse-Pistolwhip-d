@@ -11,7 +11,9 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -19,6 +21,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -26,10 +31,17 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    companion object {
+        private const val REQUEST_RECEIVER_PERMISSIONS = 10
+        private const val REQUEST_CONTROLLER_PERMISSIONS = 11
+        private const val SCAN_TIMEOUT_MS = 20_000L
+    }
+
     private val serviceUuid = CommandProtocol.SERVICE_UUID
     private val commandUuid = CommandProtocol.COMMAND_UUID
     private val bluetoothManager by lazy { getSystemService(BLUETOOTH_SERVICE) as BluetoothManager }
     private val adapter: BluetoothAdapter? get() = bluetoothManager.adapter
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
     private lateinit var status: TextView
     private lateinit var scanButton: Button
@@ -38,15 +50,44 @@ class MainActivity : Activity() {
     private var connectedAddress: String? = null
     private var bondReceiverRegistered = false
     private var scanCallback: ScanCallback? = null
+    private var pendingReceiverStart = false
+    private var pendingScanStart = false
 
-    private val bondReceiver = object : BroadcastReceiver() {
+    private val scanTimeout = Runnable {
+        stopScanning()
+        status.text = "No Methaverse receiver found within 20 seconds. Make sure the other phone says READY and is advertising, then try again."
+        scanButton.isEnabled = true
+    }
+
+    private val bluetoothEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
-            val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
-            if (device.address == connectedAddress &&
-                intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE) == BluetoothDevice.BOND_BONDED) {
-                gatt?.discoverServices()
-                runOnUiThread { status.text = "Bluetooth pairing completed. Discovering alarm channel…" }
+            when (intent?.action) {
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val device = if (Build.VERSION.SDK_INT >= 33) {
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                    } ?: return
+                    if (device.address == connectedAddress) {
+                        when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
+                            BluetoothDevice.BOND_BONDED -> {
+                                status.text = "Bluetooth pairing completed. Discovering Methaverse alarm service…"
+                                try {
+                                    gatt?.discoverServices()
+                                } catch (e: Exception) {
+                                    status.text = "Pairing completed, but service discovery could not start: ${e.message}"
+                                }
+                            }
+                            BluetoothDevice.BOND_NONE -> {
+                                if (gatt != null) status.text = "Bluetooth pairing did not complete. Keep both phones nearby and reconnect."
+                            }
+                        }
+                    }
+                }
+                ReceiverService.ACTION_STATUS -> {
+                    status.text = intent.getStringExtra(ReceiverService.EXTRA_STATUS) ?: "Receiver status unavailable."
+                }
             }
         }
     }
@@ -54,9 +95,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
-        requestNeededPermissions()
-        val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(bondReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(bondReceiver, filter)
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(ReceiverService.ACTION_STATUS)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothEvents, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(bluetoothEvents, filter)
         bondReceiverRegistered = true
     }
 
@@ -66,77 +110,209 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(28, 36, 28, 28)
         }
-        root.addView(TextView(this).apply { text = "METHAVERSE"; textSize = 27f; gravity = Gravity.CENTER })
         root.addView(TextView(this).apply {
-            text = "Offline Bluetooth phone finder"; textSize = 14f
-            gravity = Gravity.CENTER; setPadding(0, 8, 0, 28)
+            text = "METHAVERSE PISTOLWHIP'D"
+            textSize = 23f
+            gravity = Gravity.CENTER
+        })
+        root.addView(TextView(this).apply {
+            text = "Offline Bluetooth phone finder"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 28)
         })
         status = TextView(this).apply {
-            text = "Choose how this phone will be used."; textSize = 16f
-            gravity = Gravity.CENTER; setPadding(0, 8, 0, 24)
+            text = "Choose how this phone will be used."
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 24)
         }
         root.addView(status)
         root.addView(Button(this).apply {
-            text = "MAKE THIS THE PHONE TO FIND"; setOnClickListener { startReceiver() }
+            text = "MAKE THIS THE PHONE TO FIND"
+            setOnClickListener { requestReceiverPermissionsOrStart() }
         }, match())
-        scanButton = Button(this).apply { text = "FIND / CONNECT TO HER PHONE"; setOnClickListener { startScan() } }
+        scanButton = Button(this).apply {
+            text = "FIND / CONNECT TO HER PHONE"
+            setOnClickListener { requestControllerPermissionsOrScan() }
+        }
         root.addView(scanButton, match())
         ringButton = Button(this).apply {
-            text = "SOUND ALARM"; isEnabled = false; setOnClickListener { sendCommand(CommandProtocol.START_ALARM) }
+            text = "SOUND ALARM"
+            isEnabled = false
+            setOnClickListener { sendCommand(CommandProtocol.START_ALARM) }
         }
         root.addView(ringButton, match())
         stopButton = Button(this).apply {
-            text = "STOP ALARM"; isEnabled = false; setOnClickListener { sendCommand(CommandProtocol.STOP_ALARM) }
+            text = "STOP ALARM"
+            isEnabled = false
+            setOnClickListener { sendCommand(CommandProtocol.STOP_ALARM) }
         }
         root.addView(stopButton, match())
         root.addView(TextView(this).apply {
-            text = "Install on both phones. On the phone you want to find, tap MAKE THIS THE PHONE TO FIND. On the controller, tap FIND / CONNECT. The first connection invokes Android Bluetooth bonding; approve the system pairing prompt if shown."
-            textSize = 13f; setPadding(0, 28, 0, 0)
+            text = "Install on both phones. On the phone you want to find, tap MAKE THIS THE PHONE TO FIND and wait for READY. On the controller, tap FIND / CONNECT. Approve Android's Bluetooth pairing prompt if shown."
+            textSize = 13f
+            setPadding(0, 28, 0, 0)
         })
         setContentView(root)
     }
 
-    private fun match() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
+    private fun match() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = 12 }
 
-    private fun requestNeededPermissions() {
-        val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= 31) {
-            listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
-                .filterTo(needed) { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        } else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.ACCESS_FINE_LOCATION
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.POST_NOTIFICATIONS
-        if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 10)
+    private fun requestReceiverPermissionsOrStart() {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+        } else emptyArray()
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            pendingReceiverStart = true
+            requestPermissions(missing.toTypedArray(), REQUEST_RECEIVER_PERMISSIONS)
+        } else {
+            startReceiver()
+        }
+    }
+
+    private fun requestControllerPermissionsOrScan() {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            pendingScanStart = true
+            requestPermissions(missing.toTypedArray(), REQUEST_CONTROLLER_PERMISSIONS)
+        } else {
+            startScan()
+        }
+    }
+
+    @Deprecated("Deprecated in Android 6.0; retained for runtime permission results")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val allGranted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        when (requestCode) {
+            REQUEST_RECEIVER_PERMISSIONS -> {
+                val shouldStart = pendingReceiverStart
+                pendingReceiverStart = false
+                if (allGranted && shouldStart) startReceiver()
+                else status.text = "Receiver needs Bluetooth Connect and Bluetooth Advertise permissions. Grant both in Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then retry."
+            }
+            REQUEST_CONTROLLER_PERMISSIONS -> {
+                val shouldScan = pendingScanStart
+                pendingScanStart = false
+                if (allGranted && shouldScan) startScan()
+                else status.text = "Bluetooth scan permission was denied. Grant Nearby Devices (or Location on older Android) and retry."
+            }
+        }
     }
 
     private fun startReceiver() {
-        if (!hasConnectPermission()) { requestNeededPermissions(); return }
+        val bt = adapter
+        if (bt == null) {
+            status.text = "This phone does not have a Bluetooth adapter."
+            return
+        }
+        if (!bt.isEnabled) {
+            status.text = "Turn Bluetooth on, then tap MAKE THIS THE PHONE TO FIND again."
+            return
+        }
         val intent = Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_START)
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            status.text = "Receiver is starting. Keep Bluetooth enabled and leave its notification active."
-            Toast.makeText(this, "Phone finder receiver enabled", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { status.text = "Could not start receiver: ${e.message}" }
+            status.text = "Starting Methaverse receiver. Waiting for Bluetooth GATT and advertising confirmation…"
+            Toast.makeText(this, "Starting Methaverse receiver", Toast.LENGTH_SHORT).show()
+        } catch (e: SecurityException) {
+            status.text = "Android blocked receiver startup: ${e.message ?: "permission or foreground-service restriction"}. Check Nearby Devices permissions."
+        } catch (e: Exception) {
+            status.text = "Could not start receiver: ${e.javaClass.simpleName}: ${e.message}"
+        }
     }
 
     private fun startScan() {
-        if (!hasConnectPermission()) { requestNeededPermissions(); return }
         val bt = adapter
-        if (bt == null || !bt.isEnabled) { status.text = "Turn on Bluetooth on this phone first."; return }
-        status.text = "Scanning for a Methaverse receiver…"; scanButton.isEnabled = false
-        val scanner = bt.bluetoothLeScanner
+        if (bt == null || !bt.isEnabled) {
+            status.text = "Turn on Bluetooth on this phone first."
+            return
+        }
+        val scanner = try {
+            bt.bluetoothLeScanner
+        } catch (e: SecurityException) {
+            status.text = "Android denied Bluetooth scanning: ${e.message}. Check Nearby Devices permission."
+            return
+        }
+        if (scanner == null) {
+            status.text = "This phone does not provide a Bluetooth LE scanner."
+            return
+        }
+
+        stopScanning()
+        ringButton.isEnabled = false
+        stopButton.isEnabled = false
+        status.text = "Searching for a Methaverse receiver (20-second limit)…"
+        scanButton.isEnabled = false
+
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (result.scanRecord?.serviceUuids?.any { it.uuid == serviceUuid } == true) {
-                    try { scanner.stopScan(this) } catch (_: Exception) {}
-                    runOnUiThread { status.text = "Receiver found. Connecting and checking Bluetooth bond…"; connect(result.device) }
+                try {
+                    scanner.stopScan(this)
+                } catch (_: Exception) {
+                }
+                mainHandler.removeCallbacks(scanTimeout)
+                scanCallback = null
+                runOnUiThread {
+                    status.text = "Methaverse receiver advertisement found. Connecting…"
+                    connect(result.device)
                 }
             }
+
             override fun onScanFailed(errorCode: Int) {
-                runOnUiThread { status.text = "Bluetooth scan failed ($errorCode)."; scanButton.isEnabled = true }
+                mainHandler.removeCallbacks(scanTimeout)
+                scanCallback = null
+                runOnUiThread {
+                    scanButton.isEnabled = true
+                    status.text = "Bluetooth scan failed: ${scanError(errorCode)} (code $errorCode). Check Bluetooth and Nearby Devices permissions, then retry."
+                }
             }
         }
         scanCallback = callback
-        try { scanner.startScan(callback) } catch (e: Exception) { status.text = "Could not scan: ${e.message}"; scanButton.isEnabled = true }
+        try {
+            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(serviceUuid)).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            scanner.startScan(listOf(filter), settings, callback)
+            mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
+        } catch (e: SecurityException) {
+            scanCallback = null
+            scanButton.isEnabled = true
+            status.text = "Android denied the Bluetooth scan: ${e.message}. Check Nearby Devices permissions."
+        } catch (e: Exception) {
+            scanCallback = null
+            scanButton.isEnabled = true
+            status.text = "Could not start Bluetooth scan: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun scanError(code: Int): String = when (code) {
+        ScanCallback.SCAN_FAILED_ALREADY_STARTED -> "a scan is already running"
+        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "Android could not register this app for scanning"
+        ScanCallback.SCAN_FAILED_INTERNAL_ERROR -> "Android Bluetooth reported an internal error"
+        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> "Bluetooth LE scanning is unsupported"
+        ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES -> "Bluetooth scanning resources are unavailable"
+        ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY -> "Android is throttling repeated scan requests"
+        else -> "unknown Android scan error"
+    }
+
+    private fun stopScanning() {
+        mainHandler.removeCallbacks(scanTimeout)
+        val callback = scanCallback ?: return
+        try {
+            adapter?.bluetoothLeScanner?.stopScan(callback)
+        } catch (_: Exception) {
+        }
+        scanCallback = null
     }
 
     private fun connect(device: BluetoothDevice) {
@@ -145,39 +321,84 @@ class MainActivity : Activity() {
             gatt?.close()
             gatt = device.connectGatt(this, false, object : BluetoothGattCallback() {
                 override fun onConnectionStateChange(g: BluetoothGatt, statusCode: Int, newState: Int) {
+                    if (statusCode != BluetoothGatt.GATT_SUCCESS) {
+                        runOnUiThread {
+                            ringButton.isEnabled = false
+                            stopButton.isEnabled = false
+                            scanButton.isEnabled = true
+                            status.text = "Bluetooth connection failed (GATT status $statusCode). Tap FIND / CONNECT to retry."
+                        }
+                        g.close()
+                        return
+                    }
                     if (newState == BluetoothProfile.STATE_CONNECTED) {
                         if (device.bondState == BluetoothDevice.BOND_BONDED) {
                             g.discoverServices()
-                            runOnUiThread { status.text = "Connected to paired receiver. Discovering alarm channel…" }
+                            runOnUiThread { status.text = "Connected to paired receiver. Discovering Methaverse alarm service…" }
                         } else {
-                            runOnUiThread { status.text = "Requesting secure Bluetooth pairing…" }
-                            device.createBond()
+                            runOnUiThread { status.text = "Connected. Requesting secure Bluetooth pairing…" }
+                            val started = device.createBond()
+                            if (!started) runOnUiThread { status.text = "Android could not start Bluetooth pairing. Pair the phones in Android Bluetooth settings, then retry." }
                         }
                     } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                         runOnUiThread {
-                            ringButton.isEnabled = false; stopButton.isEnabled = false; scanButton.isEnabled = true
-                            status.text = "Disconnected. Tap FIND / CONNECT to reconnect."
+                            ringButton.isEnabled = false
+                            stopButton.isEnabled = false
+                            scanButton.isEnabled = true
+                            status.text = "Disconnected. Tap FIND / CONNECT to search and reconnect."
                         }
                     }
                 }
+
                 override fun onServicesDiscovered(g: BluetoothGatt, statusCode: Int) {
-                    val ready = statusCode == BluetoothGatt.GATT_SUCCESS && g.getService(serviceUuid)?.getCharacteristic(commandUuid) != null
+                    val characteristic = if (statusCode == BluetoothGatt.GATT_SUCCESS) {
+                        g.getService(serviceUuid)?.getCharacteristic(commandUuid)
+                    } else null
+                    val ready = characteristic != null
                     runOnUiThread {
-                        ringButton.isEnabled = ready; stopButton.isEnabled = ready; scanButton.isEnabled = true
-                        status.text = if (ready) "Paired and connected. Ready to find the phone." else "Alarm channel unavailable. Reconnect and try again."
+                        ringButton.isEnabled = ready
+                        stopButton.isEnabled = ready
+                        scanButton.isEnabled = true
+                        status.text = when {
+                            ready -> "Paired and connected. Ready to find the phone."
+                            statusCode != BluetoothGatt.GATT_SUCCESS -> "Connected, but Android service discovery failed (GATT status $statusCode). Reconnect and retry."
+                            else -> "A Bluetooth device connected, but it did not expose the Methaverse alarm service. Make sure the other phone shows READY."
+                        }
+                    }
+                }
+
+                override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, statusCode: Int) {
+                    runOnUiThread {
+                        status.text = if (statusCode == BluetoothGatt.GATT_SUCCESS) {
+                            if (characteristic.value?.firstOrNull()?.toInt() == CommandProtocol.START_ALARM) "Alarm command delivered."
+                            else "Stop command delivered."
+                        } else "Bluetooth command failed (GATT status $statusCode). Reconnect and retry."
                     }
                 }
             }, BluetoothDevice.TRANSPORT_LE)
-        } catch (e: Exception) { status.text = "Bluetooth connection failed: ${e.message}"; scanButton.isEnabled = true }
+        } catch (e: SecurityException) {
+            status.text = "Android denied the Bluetooth connection: ${e.message}. Check Nearby Devices permission."
+            scanButton.isEnabled = true
+        } catch (e: Exception) {
+            status.text = "Bluetooth connection failed: ${e.javaClass.simpleName}: ${e.message}"
+            scanButton.isEnabled = true
+        }
     }
 
     private fun sendCommand(command: Int) {
         val characteristic = gatt?.getService(serviceUuid)?.getCharacteristic(commandUuid)
-        if (characteristic == null) { status.text = "Not connected. Reconnect first."; return }
+        if (characteristic == null) {
+            status.text = "Not connected to a Methaverse receiver. Reconnect first."
+            return
+        }
         try {
             if (Build.VERSION.SDK_INT >= 33) {
-                val result = gatt?.writeCharacteristic(characteristic, byteArrayOf(command.toByte()), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-                status.text = if (result == BluetoothStatusCodes.SUCCESS) "Command sent." else "Command failed ($result)."
+                val result = gatt?.writeCharacteristic(
+                    characteristic,
+                    byteArrayOf(command.toByte()),
+                    BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                )
+                if (result != BluetoothStatusCodes.SUCCESS) status.text = "Bluetooth command could not be queued (code $result)."
             } else {
                 @Suppress("DEPRECATION")
                 characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
@@ -185,17 +406,17 @@ class MainActivity : Activity() {
                 characteristic.value = byteArrayOf(command.toByte())
                 @Suppress("DEPRECATION")
                 val ok = gatt?.writeCharacteristic(characteristic) == true
-                status.text = if (ok) "Command sent." else "Command could not be sent."
+                if (!ok) status.text = "Bluetooth command could not be queued."
             }
-        } catch (e: Exception) { status.text = "Command failed: ${e.message}" }
+        } catch (e: Exception) {
+            status.text = "Command failed: ${e.javaClass.simpleName}: ${e.message}"
+        }
     }
 
-    private fun hasConnectPermission() = Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-
     override fun onDestroy() {
-        scanCallback?.let { try { adapter?.bluetoothLeScanner?.stopScan(it) } catch (_: Exception) {} }
+        stopScanning()
         gatt?.close()
-        if (bondReceiverRegistered) unregisterReceiver(bondReceiver)
+        if (bondReceiverRegistered) unregisterReceiver(bluetoothEvents)
         super.onDestroy()
     }
 }
