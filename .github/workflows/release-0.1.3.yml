@@ -75,6 +75,9 @@ jobs:
             - Controller discovery uses the Methaverse service UUID filter and a 20-second timeout.
             - Scan, connection, and GATT service-discovery failures display actionable status.
             - User-facing app name is Methaverse Pistolwhip'd.
+            - Main app screen uses a pure-black OLED background and white text.
+            - Text retains Android's default system typeface.
+            - All screen content is shifted downward by 30 physical pixels.
             - Debug/sideload test APK; not a production-signed release.
             - Physical testing is still required. CI cannot verify Samsung device BLE behavior.
 
