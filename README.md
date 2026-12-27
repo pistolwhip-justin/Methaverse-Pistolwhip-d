@@ -89,6 +89,8 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 
 ## 📝 Modifications needed after initial device testing
 
+- [ ] **Fix receiver advertising startup on the phone being found.** During physical testing, starting the receiver failed to start Bluetooth LE advertising. The precise Android error code/cause has not yet been captured; investigate permission handling, GATT server/service registration, and advertiser startup, then expose the actual failure in the app UI rather than relying only on the foreground notification.
+- [ ] **Make controller discovery fail visibly instead of searching indefinitely.** After the phones were manually paired, the controller still did not discover a Methaverse receiver and continued scanning without reporting a timeout or actionable failure. Add a bounded scan timeout and clear states for no receiver found, scan failure, and receiver discovery; verify that discovery succeeds only when the receiver's BLE service is actually advertising.
 - [ ] **Rename the user-facing app to `Methaverse Pistolwhip'd`** (not just `Methaverse`). Apply the canonical name consistently to the Android app label and relevant in-app branding. Verify the name in the installer, Android Settings > Apps, home screen/launcher, and app drawer. This is a pending modification; it has not been implemented or verified in the current test APK.
 
 ## 🗺️ Future possibilities
