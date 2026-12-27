@@ -1,6 +1,6 @@
 # 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.2-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.3-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -10,11 +10,18 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 ## 🚧 Current phase — Phase 1 test build
 
-**Current test release:** [Methaverse Pistolwhip'd 0.1.2](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.2)
+**Current test release:** [Methaverse Pistolwhip'd 0.1.3](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.3)
 
-### 0.1.2 test release
+### 0.1.3 test release
 
-This is the current Phase 1 test APK. It carries forward the BLE advertising/discovery fixes and the requested user-facing app name from 0.1.1. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
+This test APK adds the requested OLED-black app screen, white text, the phone's default system font, and a 30-pixel downward shift of the complete screen layout. It carries forward the Phase 1 BLE advertising/discovery fixes. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
+
+### Display changes
+
+- Main screen background is pure black (`#000000`) for OLED displays.
+- All app text, including button labels, is white.
+- Text uses Android's default system typeface; no bundled/custom font overrides the phone's font setting.
+- The complete screen content starts 30 physical pixels lower than in 0.1.2.
 
 ### BLE fixes included
 
@@ -43,7 +50,7 @@ This is the current Phase 1 test APK. It carries forward the BLE advertising/dis
 
 ## 🧭 How to test
 
-1. Install the same 0.1.2 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.2.
+1. Install the same 0.1.3 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.3.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
@@ -72,11 +79,11 @@ gradle/wrapper/
 .github/workflows/
   release-0.1.0.yml
   release-0.1.1.yml
-  release-0.1.2.yml
+  release-0.1.3.yml
   verify-release-build.yml
   retrieve-release-apk.yml
   retrieve-release-apk-0.1.1.yml
-  retrieve-release-apk-0.1.2.yml
+  retrieve-release-apk-0.1.3.yml
 ```
 
 ## 🛠️ Build
@@ -105,7 +112,7 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 - Controller scan timeout and diagnostics: implemented.
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
-- Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
+- Version 0.1.3 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
