@@ -1,6 +1,6 @@
 # 📱 Methaverse
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20prototype-orange) ![Release](https://img.shields.io/badge/release-0.1.0%20test%20build-blue)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.0-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -8,11 +8,11 @@ An offline-first Android Bluetooth remote designed to make a misplaced phone eas
 
 Phones disappear into couch cushions, laundry, bags, and the general chaos of a small home. Calling a phone is useless when the controller has no service. Methaverse uses a direct Bluetooth Low Energy connection instead.
 
-## 🚧 Current phase — Phase 1
+## 🚧 Current phase — Phase 1 test build
 
-**Goal:** A testable two-phone Bluetooth alarm prototype.
+**Release:** [Methaverse 0.1.0](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.0)
 
-Implemented in source:
+Implemented:
 - Receiver role advertises a Bluetooth LE GATT service.
 - Controller role scans for that service and connects.
 - First connection requests Android Bluetooth bonding.
@@ -21,6 +21,8 @@ Implemented in source:
 - Receiver raises alarm-stream volume, sounds a repeating tone, and vibrates.
 - Stopping the alarm restores the previous alarm-stream volume.
 - The local Bluetooth path does not require internet access on either phone.
+
+**CI verification:** GitHub Actions completed successfully; the Gradle build, unit tests, and debug APK assembly passed. The release tag `v0.1.0` was verified to point to the exact source commit used by the build.
 
 **Not yet verified:** Physical-device pairing, reconnection, background survival, screen-off behavior, DND/silent behavior, actual audible volume, and volume restoration on the target Samsung phones. A successful CI build is not proof of these device behaviors.
 
@@ -52,6 +54,7 @@ gradle/wrapper/
   gradle-wrapper.properties
 .github/workflows/
   release-0.1.0.yml
+  verify-release-build.yml
 ```
 
 ## 🛠️ Build
@@ -68,7 +71,7 @@ Run the unit tests and assemble the debug APK:
 ./gradlew --no-daemon testDebugUnitTest assembleDebug
 ```
 
-The release workflow builds from the tagged source commit and publishes the debug APK as an asset on the versioned GitHub Release. The APK is a sideload/test build, not a production-signed release.
+The debug APK is a sideload/test build, not a production-signed release.
 
 ## 🔐 Privacy and security
 
@@ -78,9 +81,9 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 
 - Source implementation: committed.
 - Gradle wrapper: committed.
-- Automated unit test: authored; CI result pending.
-- CI build: pending.
-- GitHub Release: pending.
+- Automated unit tests: passed in GitHub Actions.
+- Debug APK build: passed in GitHub Actions.
+- GitHub Release v0.1.0: published and source-tag mapping verified.
 - Physical-device install and behavior: not yet verified.
 
 ## 🗺️ Future possibilities
