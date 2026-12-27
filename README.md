@@ -86,7 +86,6 @@ gradle/wrapper/
   retrieve-release-apk.yml
   retrieve-release-apk-0.1.1.yml
   retrieve-release-apk-0.1.2.yml
-  retrieve-release-apk-0.1.4.yml
 ```
 
 ## 🛠️ Build
@@ -116,7 +115,7 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
 - Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
-- Version 0.1.4 UI changes: implemented; automated build/test and physical visual verification pending.
+- Version 0.1.4 unfiltered BLE discovery fix: implemented; automated build/test and physical Samsung validation pending.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
