@@ -41,7 +41,7 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 1. Install the same 0.1.1 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.1.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
-3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise).
+3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
 5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
 6. The controller searches for up to 20 seconds. If no receiver is found, it now reports that instead of scanning forever. Check that the receiver still displays READY before retrying.
