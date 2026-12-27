@@ -1,0 +1,37 @@
+name: Verify published 0.1.0 APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild-tagged-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact release tag
+        uses: actions/checkout@v4
+        with:
+          ref: v0.1.0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build and test tagged source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-0.1.0-debug.apk
+          sha256sum release/Methaverse-0.1.0-debug.apk
+      - name: Upload exact-tag APK for in-chat retrieval
+        uses: actions/upload-artifact@v4
+        with:
+          name: methaverse-apk-0.1.0
+          path: release/Methaverse-0.1.0-debug.apk
+          if-no-files-found: error
+          retention-days: 7
