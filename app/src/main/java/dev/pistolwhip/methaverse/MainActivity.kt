@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -108,21 +109,25 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 28)
+            setPadding(28, 66, 28, 28)
+            setBackgroundColor(Color.BLACK)
         }
         root.addView(TextView(this).apply {
             text = "METHAVERSE PISTOLWHIP'D"
+            setTextColor(Color.WHITE)
             textSize = 23f
             gravity = Gravity.CENTER
         })
         root.addView(TextView(this).apply {
             text = "Offline Bluetooth phone finder"
+            setTextColor(Color.WHITE)
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 28)
         })
         status = TextView(this).apply {
             text = "Choose how this phone will be used."
+            setTextColor(Color.WHITE)
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 24)
@@ -130,27 +135,32 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(Button(this).apply {
             text = "MAKE THIS THE PHONE TO FIND"
+            setTextColor(Color.WHITE)
             setOnClickListener { requestReceiverPermissionsOrStart() }
         }, match())
         scanButton = Button(this).apply {
             text = "FIND / CONNECT TO HER PHONE"
+            setTextColor(Color.WHITE)
             setOnClickListener { requestControllerPermissionsOrScan() }
         }
         root.addView(scanButton, match())
         ringButton = Button(this).apply {
             text = "SOUND ALARM"
+            setTextColor(Color.WHITE)
             isEnabled = false
             setOnClickListener { sendCommand(CommandProtocol.START_ALARM) }
         }
         root.addView(ringButton, match())
         stopButton = Button(this).apply {
             text = "STOP ALARM"
+            setTextColor(Color.WHITE)
             isEnabled = false
             setOnClickListener { sendCommand(CommandProtocol.STOP_ALARM) }
         }
         root.addView(stopButton, match())
         root.addView(TextView(this).apply {
             text = "Install on both phones. On the phone you want to find, tap MAKE THIS THE PHONE TO FIND and wait for READY. On the controller, tap FIND / CONNECT. Approve Android's Bluetooth pairing prompt if shown."
+            setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(0, 28, 0, 0)
         })
