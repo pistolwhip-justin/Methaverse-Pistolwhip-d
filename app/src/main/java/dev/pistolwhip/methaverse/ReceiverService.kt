@@ -25,17 +25,15 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import java.util.UUID
 
 class ReceiverService : Service() {
     companion object {
         const val ACTION_START = "dev.pistolwhip.methaverse.START_RECEIVER"
         private const val CHANNEL = "methaverse_receiver"
         private const val NOTIFICATION_ID = 71
-        val SERVICE_UUID: UUID = UUID.fromString("ad3f0001-6b6a-4e72-a8c1-7f6a0c9d1000")
-        val COMMAND_UUID: UUID = UUID.fromString("ad3f0002-6b6a-4e72-a8c1-7f6a0c9d1000")
+        val SERVICE_UUID = CommandProtocol.SERVICE_UUID
+        val COMMAND_UUID = CommandProtocol.COMMAND_UUID
     }
-
     private var server: BluetoothGattServer? = null
     private var tone: ToneGenerator? = null
     private var alarmRunning = false
@@ -53,13 +51,8 @@ class ReceiverService : Service() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) { updateNotification("Ready for your paired controller") }
         override fun onStartFailure(errorCode: Int) { updateNotification("Bluetooth advertising failed ($errorCode). Reopen the app.") }
     }
-
     override fun onCreate() { super.onCreate(); createChannel() }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startReceiver()
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { startReceiver(); return START_STICKY }
 
     private fun startReceiver() {
         startForeground(NOTIFICATION_ID, notification("Starting Bluetooth receiver"))
@@ -73,41 +66,39 @@ class ReceiverService : Service() {
                     if (newState == BluetoothProfile.STATE_CONNECTED) updateNotification("Controller connected")
                     else updateNotification("Ready for your controller")
                 }
+                override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && service.uuid == SERVICE_UUID) startAdvertising(adapter)
+                    else updateNotification("Could not register Bluetooth service ($status)")
+                }
                 override fun onCharacteristicWriteRequest(
-                    device: android.bluetooth.BluetoothDevice,
-                    requestId: Int,
-                    characteristic: BluetoothGattCharacteristic,
-                    preparedWrite: Boolean,
-                    responseNeeded: Boolean,
-                    offset: Int,
-                    value: ByteArray
+                    device: android.bluetooth.BluetoothDevice, requestId: Int,
+                    characteristic: BluetoothGattCharacteristic, preparedWrite: Boolean,
+                    responseNeeded: Boolean, offset: Int, value: ByteArray
                 ) {
                     if (characteristic.uuid == COMMAND_UUID && value.isNotEmpty()) {
-                        if (value[0].toInt() == 1) startAlarm() else if (value[0].toInt() == 0) stopAlarm()
+                        if (value[0].toInt() == CommandProtocol.START_ALARM) startAlarm()
+                        else if (value[0].toInt() == CommandProtocol.STOP_ALARM) stopAlarm()
                     }
                     if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
                 }
             })
             val service = BluetoothGattService(SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY)
-            val command = BluetoothGattCharacteristic(
-                COMMAND_UUID,
-                BluetoothGattCharacteristic.PROPERTY_WRITE,
+            service.addCharacteristic(BluetoothGattCharacteristic(
+                COMMAND_UUID, BluetoothGattCharacteristic.PROPERTY_WRITE,
                 BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED
-            )
-            service.addCharacteristic(command)
-            server?.addService(service)
-            val advertiser = adapter.bluetoothLeAdvertiser
-            if (advertiser == null) { updateNotification("This phone does not support Bluetooth LE advertising"); return }
-            val settings = AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
-                .setConnectable(true)
-                .build()
-            val data = AdvertiseData.Builder().addServiceUuid(android.os.ParcelUuid(SERVICE_UUID)).setIncludeDeviceName(false).build()
-            advertiser.startAdvertising(settings, data, advertiseCallback)
-        } catch (e: SecurityException) {
-            updateNotification("Bluetooth permission missing. Open Methaverse and grant Nearby Devices.")
-        } catch (e: Exception) { updateNotification("Receiver could not start: ${e.message}") }
+            ))
+            if (server?.addService(service) != true) updateNotification("Could not register Bluetooth GATT service")
+        } catch (e: SecurityException) { updateNotification("Bluetooth permission missing. Open Methaverse and grant Nearby Devices.") }
+        catch (e: Exception) { updateNotification("Receiver could not start: ${e.message}") }
+    }
+
+    private fun startAdvertising(adapter: android.bluetooth.BluetoothAdapter) {
+        val advertiser = adapter.bluetoothLeAdvertiser
+        if (advertiser == null) { updateNotification("This phone does not support Bluetooth LE advertising"); return }
+        val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).build()
+        val data = AdvertiseData.Builder().addServiceUuid(android.os.ParcelUuid(SERVICE_UUID)).setIncludeDeviceName(false).build()
+        advertiser.startAdvertising(settings, data, advertiseCallback)
     }
 
     private fun startAlarm() {
@@ -124,9 +115,9 @@ class ReceiverService : Service() {
         alarmHandler.post(alarmRunnable)
     }
 
-    private fun vibrator(): Vibrator = if (Build.VERSION.SDK_INT >= 31) {
+    private fun vibrator(): Vibrator = if (Build.VERSION.SDK_INT >= 31)
         (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-    } else {
+    else {
         @Suppress("DEPRECATION")
         getSystemService(VIBRATOR_SERVICE) as Vibrator
     }
@@ -134,40 +125,29 @@ class ReceiverService : Service() {
     private fun stopAlarm() {
         alarmRunning = false
         alarmHandler.removeCallbacks(alarmRunnable)
-        tone?.stopTone()
-        tone?.release()
-        tone = null
+        tone?.stopTone(); tone?.release(); tone = null
         vibrator().cancel()
         previousAlarmVolume?.let { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
         previousAlarmVolume = null
         updateNotification("Alarm stopped — ready for your controller")
     }
-
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setContentTitle("Methaverse phone finder").setContentText(message)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setOngoing(true).build()
     }
-
     private fun updateNotification(message: String) {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification(message))
     }
-
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(NotificationChannel(CHANNEL, "Phone finder receiver", NotificationManager.IMPORTANCE_LOW))
-        }
+        if (Build.VERSION.SDK_INT >= 26) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "Phone finder receiver", NotificationManager.IMPORTANCE_LOW))
     }
-
     override fun onDestroy() {
         stopAlarm()
-        try {
-            (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
-        } catch (_: Exception) {}
+        try { (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback) } catch (_: Exception) {}
         server?.close()
         super.onDestroy()
     }
-
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?) = null
 }
