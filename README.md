@@ -1,6 +1,6 @@
 # 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.3-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.4-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -10,11 +10,11 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 ## 🚧 Current phase — Phase 1 test build
 
-**Current test release:** [Methaverse Pistolwhip'd 0.1.3](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.3)
+**Current test release:** [Methaverse Pistolwhip'd 0.1.4](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.4)
 
-### 0.1.3 test release
+### 0.1.4 test release
 
-This test APK adds the requested OLED-black app screen, white text, the phone's default system font, and a 30-pixel downward shift of the complete screen layout. It carries forward the Phase 1 BLE advertising/discovery fixes. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
+This test APK keeps the OLED-black screen, white text, Android system font, and 30-pixel downward layout shift. It fixes a likely Samsung/Android compatibility issue by removing the hardware-offloaded 128-bit UUID scan filter: the controller now scans nearby BLE advertisements and locally accepts only advertisements containing the Methaverse service UUID. The timeout reports whether Android saw any nearby BLE advertisements at all. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
 
 ### Display changes
 
@@ -29,7 +29,8 @@ This test APK adds the requested OLED-black app screen, white text, the phone's 
 - Receiver startup reports its progress in the app, including GATT server opening, service registration, and Android advertising callback results.
 - Advertising failures display a human-readable reason and Android error code in the app, not just a notification.
 - The receiver reports **READY** only after Android confirms that BLE advertising has started.
-- Controller discovery uses a Bluetooth service UUID scan filter and stops after 20 seconds with an explicit no-receiver-found message.
+- Controller discovery scans without a hardware UUID filter, then locally matches the Methaverse 128-bit service UUID in each BLE advertisement; this avoids dependence on Android/Samsung hardware-filter behavior.
+- The 20-second scan timeout distinguishes between no BLE advertisements received and nearby advertisements that do not contain the Methaverse service UUID.
 - Bluetooth scan failures, connection failures, and GATT service-discovery failures display actionable status messages.
 - The user-facing app name is **Methaverse Pistolwhip'd**.
 
@@ -50,12 +51,12 @@ This test APK adds the requested OLED-black app screen, white text, the phone's 
 
 ## 🧭 How to test
 
-1. Install the same 0.1.3 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.3.
+1. Install the same 0.1.4 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.4.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
 5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
-6. The controller searches for up to 20 seconds. If no receiver is found, it reports that instead of scanning forever. Check that the receiver still displays READY before retrying.
+6. The controller scans nearby BLE advertisements for up to 20 seconds and locally checks each advertisement for the Methaverse service UUID. If it sees no BLE advertisements at all, or sees advertisements but none with the Methaverse UUID, the timeout message distinguishes those cases.
 7. Approve Android's Bluetooth pairing/bonding prompt if shown.
 8. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
 9. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
@@ -80,12 +81,12 @@ gradle/wrapper/
   release-0.1.0.yml
   release-0.1.1.yml
   release-0.1.2.yml
-  release-0.1.3.yml
+  release-0.1.4.yml
   verify-release-build.yml
   retrieve-release-apk.yml
   retrieve-release-apk-0.1.1.yml
   retrieve-release-apk-0.1.2.yml
-  retrieve-release-apk-0.1.3.yml
+  retrieve-release-apk-0.1.4.yml
 ```
 
 ## 🛠️ Build
@@ -111,11 +112,11 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 ## 🧪 Validation status
 
 - Receiver permission gating and status reporting: implemented.
-- Controller scan timeout and diagnostics: implemented.
+- Controller scan timeout, unfiltered BLE discovery, local service-UUID matching, and advertisement-count diagnostics: implemented.
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
 - Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
-- Version 0.1.3 UI changes: implemented; automated build/test and physical visual verification pending.
+- Version 0.1.4 UI changes: implemented; automated build/test and physical visual verification pending.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
