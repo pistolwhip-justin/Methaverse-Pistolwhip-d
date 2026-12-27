@@ -1,0 +1,29 @@
+name: Retrieve published APK for ChatGPT attachment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retrieve-release-asset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact published release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release
+          gh release download v0.1.0 --repo "${{ github.repository }}" --pattern "Methaverse-0.1.0-debug.apk" --dir release
+          echo "f34e47b3344c75033680e3cc5c9cdb5fa89ba9e1eeff3353fed6223ff5fe15ac  release/Methaverse-0.1.0-debug.apk" | sha256sum --check
+          file release/Methaverse-0.1.0-debug.apk
+      - name: Upload the exact published APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: methaverse-published-apk-0.1.0
+          path: release/Methaverse-0.1.0-debug.apk
+          if-no-files-found: error
+          retention-days: 7
