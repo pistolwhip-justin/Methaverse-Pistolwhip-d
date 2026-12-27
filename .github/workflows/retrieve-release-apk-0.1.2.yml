@@ -1,0 +1,37 @@
+name: Retrieve exact 0.1.2 release APK for ChatGPT attachment
+
+on:
+  workflow_run:
+    workflows: ["Release 0.1.2"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  retrieve-release-asset:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the published release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release
+          gh release download v0.1.2 --repo "${{ github.repository }}" --pattern "Methaverse-Pistolwhipd-0.1.2-debug.apk" --dir release
+          gh release download v0.1.2 --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir release
+          cd release
+          sha256sum --check SHA256SUMS.txt
+          file Methaverse-Pistolwhipd-0.1.2-debug.apk
+          unzip -t Methaverse-Pistolwhipd-0.1.2-debug.apk
+
+      - name: Upload the exact published APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: methaverse-published-apk-0.1.2
+          path: |
+            release/Methaverse-Pistolwhipd-0.1.2-debug.apk
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
