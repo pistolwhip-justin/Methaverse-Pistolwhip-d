@@ -1,6 +1,6 @@
 # 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.4-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.5-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -10,11 +10,11 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 ## 🚧 Current phase — Phase 1 test build
 
-**Current test release:** [Methaverse Pistolwhip'd 0.1.4](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.4)
+**Current test release:** [Methaverse Pistolwhip'd 0.1.5](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.5)
 
-### 0.1.4 test release
+### 0.1.5 test release
 
-This test APK keeps the OLED-black screen, white text, Android system font, and 30-pixel downward layout shift. It fixes a likely Samsung/Android compatibility issue by removing the hardware-offloaded 128-bit UUID scan filter: the controller now scans nearby BLE advertisements and locally accepts only advertisements containing the Methaverse service UUID. The timeout reports whether Android saw any nearby BLE advertisements at all. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
+This test APK keeps the OLED-black screen, white text, Android system font, and 30-pixel downward layout shift. It builds on 0.1.4's unfiltered BLE scan and addresses an app-specific callback-delivery failure observed on the Samsung A17 even though nRF Connect receives the A16's exact Methaverse advertisement. The scan now explicitly dispatches callbacks through the main looper, requests immediate all-match results, handles both individual and batched scan callbacks, and reports callback counts, batch counts, strongest RSSI, Android API level, and scan failure details. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
 
 ### Display changes
 
@@ -29,8 +29,10 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 - Receiver startup reports its progress in the app, including GATT server opening, service registration, and Android advertising callback results.
 - Advertising failures display a human-readable reason and Android error code in the app, not just a notification.
 - The receiver reports **READY** only after Android confirms that BLE advertising has started.
-- Controller discovery scans without a hardware UUID filter, then locally matches the Methaverse 128-bit service UUID in each BLE advertisement; this avoids dependence on Android/Samsung hardware-filter behavior.
-- The 20-second scan timeout distinguishes between no BLE advertisements received and nearby advertisements that do not contain the Methaverse service UUID.
+- Controller discovery scans without a hardware UUID filter, then locally matches the Methaverse 128-bit service UUID in each BLE advertisement.
+- Scan callbacks are explicitly dispatched on the main looper, with all-match reporting and immediate delivery requested.
+- Both individual and batched BLE scan results are processed.
+- Live scan status and timeout diagnostics include received result count, batch count, strongest RSSI, Android API level, and scan failure codes.
 - Bluetooth scan failures, connection failures, and GATT service-discovery failures display actionable status messages.
 - The user-facing app name is **Methaverse Pistolwhip'd**.
 
@@ -51,7 +53,7 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 
 ## 🧭 How to test
 
-1. Install the same 0.1.4 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.4.
+1. Install the same 0.1.5 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.5.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
@@ -115,7 +117,8 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 - User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
 - Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
-- Version 0.1.4: Gradle unit tests, APK assembly, APK archive integrity, GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. Physical Samsung BLE behavior remains pending.
+- Version 0.1.4: Gradle unit tests, APK assembly, APK archive integrity, GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. Physical testing on the A16/A17 exposed an app-specific zero-callback scan failure; nRF Connect independently confirmed the A16 advertisement and service UUID are visible to the A17.
+- Version 0.1.5: explicit main-looper scan callback dispatch, individual/batch result handling, and expanded scan diagnostics implemented; CI and physical-device validation pending.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
@@ -139,4 +142,4 @@ Built with Android Bluetooth LE, AudioManager, vibration, and foreground-service
 
 ---
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
