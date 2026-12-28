@@ -300,7 +300,7 @@ class MainActivity : Activity() {
                 .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                 .setReportDelay(0L)
                 .build()
-            scanner.startScan(emptyList(), settings, callback, mainHandler)
+            scanner.startScan(emptyList<android.bluetooth.le.ScanFilter>(), settings, callback, mainHandler)
             status.text = "BLE scan request accepted. Waiting for individual or batch results (20-second limit)…"
             mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
         } catch (e: SecurityException) {
