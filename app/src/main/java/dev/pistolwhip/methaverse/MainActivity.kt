@@ -35,7 +35,6 @@ class MainActivity : Activity() {
         private const val REQUEST_RECEIVER_PERMISSIONS = 10
         private const val REQUEST_CONTROLLER_PERMISSIONS = 11
         private const val SCAN_TIMEOUT_MS = 20_000L
-        private const val ACTION_BLE_SCAN_RESULTS = "dev.pistolwhip.methaverse.BLE_SCAN_RESULTS"
         private const val REQUEST_BLE_SCAN = 150
     }
 
@@ -62,7 +61,7 @@ class MainActivity : Activity() {
     private val scanTimeout = Runnable {
         stopScanning()
         status.text = if (scanAdvertisementCount == 0) {
-            "BLE scan timed out with ZERO callbacks. Android accepted the scan request, but delivered no individual or batch results to Methaverse in 20 seconds. Scan callback was explicitly dispatched on the main thread (API ${Build.VERSION.SDK_INT}). nRF Connect working on this phone confirms the radio can receive BLE; this points to an app-specific Android scan callback/registration issue."
+            "BLE scan timed out with ZERO callbacks. Android accepted the scan request, but delivered no individual or batch results to Methaverse in 20 seconds. PendingIntent results are delivered through a system-managed broadcast (API ${Build.VERSION.SDK_INT}). nRF Connect working on this phone confirms the radio can receive BLE; this points to an app-specific Android scan callback/registration issue."
         } else {
             "BLE scan timed out after receiving $scanAdvertisementCount result(s) in $scanBatchCount batch(es). Strongest RSSI: ${strongestScanRssi?.let { "$it dBm" } ?: "unknown"}. None contained the Methaverse service UUID. Check the advertisement details and retry."
         }
@@ -71,7 +70,7 @@ class MainActivity : Activity() {
 
     private val scanResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_BLE_SCAN_RESULTS) return
+            if (intent?.action != BleScanContract.ACTION_FORWARDED_RESULTS) return
             if (intent.hasExtra(android.bluetooth.le.BluetoothLeScanner.EXTRA_ERROR_CODE)) {
                 val errorCode = intent.getIntExtra(android.bluetooth.le.BluetoothLeScanner.EXTRA_ERROR_CODE, -1)
                 stopScanning()
@@ -79,7 +78,7 @@ class MainActivity : Activity() {
                 status.text = "Android BLE PendingIntent scan failed: ${scanError(errorCode)} (code $errorCode). API ${Build.VERSION.SDK_INT}; adapter=${adapter?.state}."
                 return
             }
-            val results = android.bluetooth.le.BluetoothLeScanner.getScanResultsFromIntent(intent)
+            val results = android.bluetooth.le.BluetoothLeScanner.getScanResultsFromIntent(intent) ?: emptyList()
             scanBatchCount++
             results.forEach(::processScanResult)
             if (results.isEmpty()) {
@@ -131,7 +130,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothEvents, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(bluetoothEvents, filter)
         bondReceiverRegistered = true
-        val scanFilter = IntentFilter(ACTION_BLE_SCAN_RESULTS)
+        val scanFilter = IntentFilter(BleScanContract.ACTION_FORWARDED_RESULTS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanResultReceiver, scanFilter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(scanResultReceiver, scanFilter)
         scanResultReceiverRegistered = true
@@ -219,7 +218,7 @@ class MainActivity : Activity() {
 
     private fun requestControllerPermissionsOrScan() {
         val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_FINE_LOCATION)
         } else {
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         }
@@ -297,7 +296,7 @@ class MainActivity : Activity() {
         scanAdvertisementCount = 0
         scanBatchCount = 0
         strongestScanRssi = null
-        status.text = "Starting unfiltered BLE scan (20-second limit). Callback delivery: main thread; individual and batch results enabled…"
+        status.text = "Starting unfiltered BLE scan (20-second limit). system-managed scan-result broadcasts…"
         scanButton.isEnabled = false
 
         try {
@@ -314,7 +313,7 @@ class MainActivity : Activity() {
             val pendingIntent = PendingIntent.getBroadcast(
                 this,
                 REQUEST_BLE_SCAN,
-                Intent(ACTION_BLE_SCAN_RESULTS).setPackage(packageName),
+                Intent(this, BleScanBroadcastReceiver::class.java),
                 flags
             )
             scanPendingIntent = pendingIntent
@@ -331,7 +330,7 @@ class MainActivity : Activity() {
         } catch (e: SecurityException) {
             scanPendingIntent = null
             scanButton.isEnabled = true
-            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION
+            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Nearby Devices + Location" else Manifest.permission.ACCESS_FINE_LOCATION
             status.text = "Android denied the BLE scan: ${e.javaClass.simpleName}: ${e.message}. Required scan permission: $permission; granted=${checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED}."
         } catch (e: Exception) {
             scanPendingIntent = null
@@ -484,4 +483,16 @@ class MainActivity : Activity() {
         if (scanResultReceiverRegistered) unregisterReceiver(scanResultReceiver)
         super.onDestroy()
     }
+
+internal object BleScanContract {
+    const val ACTION_FORWARDED_RESULTS = "dev.pistolwhip.methaverse.BLE_SCAN_RESULTS_FORWARDED"
+}
+
+class BleScanBroadcastReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val forwarded = Intent(BleScanContract.ACTION_FORWARDED_RESULTS).setPackage(context.packageName)
+        forwarded.putExtras(intent)
+        context.sendBroadcast(forwarded)
+    }
+}
 }
