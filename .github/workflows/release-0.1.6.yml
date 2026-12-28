@@ -1,0 +1,109 @@
+name: Release 0.1.6 — One UI Settings-Style UI
+
+on:
+  push:
+    branches: [oneui-settings-design-0.1.6]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check immutable release state
+        id: release_guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.6 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            asset_count="$(gh release view v0.1.6 --repo "${{ github.repository }}" --json assets --jq '.assets | map(select(.name == "Methaverse-Pistolwhipd-0.1.6-debug.apk" or .name == "SHA256SUMS.txt")) | length')"
+            if [ "$asset_count" = "2" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "The immutable 0.1.6 release and expected assets already exist; leaving them unchanged."
+              exit 0
+            fi
+            echo "Release v0.1.6 exists but is incomplete or inconsistent; refusing to overwrite it."
+            exit 1
+          fi
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v0.1.6" >/dev/null 2>&1; then
+            echo "Tag v0.1.6 already exists without the expected release; refusing to reuse it."
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run unit tests and assemble test APK
+        if: steps.release_guard.outputs.skip != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-Pistolwhipd-0.1.6-debug.apk
+          file release/Methaverse-Pistolwhipd-0.1.6-debug.apk
+          unzip -t release/Methaverse-Pistolwhipd-0.1.6-debug.apk
+          sha256sum release/Methaverse-Pistolwhipd-0.1.6-debug.apk | tee release/SHA256SUMS.txt
+
+      - name: Publish immutable GitHub Release
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.6
+          target_commitish: ${{ github.sha }}
+          name: Methaverse Pistolwhip'd 0.1.6 — One UI Settings-Style Design
+          draft: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            release/Methaverse-Pistolwhipd-0.1.6-debug.apk
+            release/SHA256SUMS.txt
+          body: |
+            ## Methaverse Pistolwhip'd 0.1.6 — One UI settings-style design test
+
+            - Replaces the main-screen action buttons with settings-style switches for receiver advertising, controller discovery/connection, and remote alarm start/stop.
+            - Setting rows can be toggled by tapping the text area or the switch.
+            - Uses a Samsung One UI-inspired dark settings layout with 24dp side margins, lower title placement, scalable system typography, section headings, and subtle dividers.
+            - Applies the requested receiver and controller toggle labels and proper-case app heading.
+            - Preserves the proven BLE advertising, PendingIntent-based scanning, GATT connection, bonding, and alarm command implementation.
+            - The controller switch continues to invoke the existing manual scan/connect flow. Automatic remembered reconnection is approved but deliberately deferred to a later development phase; no auto-reconnect UX or implementation is included here.
+            - Pure OLED-black background retained.
+            - Debug/sideload test APK; not a production-signed release.
+            - Physical Samsung A16/A17 verification of the redesigned screen and all three switches is still required.
+
+      - name: Verify release tag resolves to exact build commit
+        if: steps.release_guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: |
+          tag_json="$(gh api "repos/${{ github.repository }}/git/ref/tags/v0.1.6")"
+          tag_type="$(jq -r '.object.type' <<< "$tag_json")"
+          tag_object_sha="$(jq -r '.object.sha' <<< "$tag_json")"
+          if [ "$tag_type" = "tag" ]; then
+            tag_commit_sha="$(gh api "repos/${{ github.repository }}/git/tags/$tag_object_sha" --jq '.object.sha')"
+          else
+            tag_commit_sha="$tag_object_sha"
+          fi
+          echo "Expected source commit: $EXPECTED_SOURCE_SHA"
+          echo "Tag resolves to commit: $tag_commit_sha"
+          test "$tag_commit_sha" = "$EXPECTED_SOURCE_SHA"
+
+      - name: Upload exact published APK for in-chat delivery
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: methaverse-published-apk-0.1.6
+          path: |
+            release/Methaverse-Pistolwhipd-0.1.6-debug.apk
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
