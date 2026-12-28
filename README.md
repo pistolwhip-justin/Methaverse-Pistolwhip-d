@@ -119,7 +119,7 @@ The app has no account, analytics, cloud service, or internet permission. Androi
 - Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
 - Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
 - Version 0.1.4: Gradle unit tests, APK assembly, APK archive integrity, GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. Physical testing on the A16/A17 exposed an app-specific zero-callback scan failure; nRF Connect independently confirmed the A16 advertisement and service UUID are visible to the A17.
-- Version 0.1.5: system-managed PendingIntent BLE scanning, broadcast-result handling, and expanded scan diagnostics implemented; CI and physical-device validation pending.
+- Version 0.1.5: Gradle unit tests, APK assembly, APK archive integrity, immutable GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. The Samsung A16/A17 physical BLE discovery test remains pending.
 - Physical-device install and BLE behavior: not yet verified.
 
 ## 📝 Remaining device-test checklist
