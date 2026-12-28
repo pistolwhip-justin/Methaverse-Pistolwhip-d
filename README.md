@@ -16,6 +16,19 @@ Phones disappear into couch cushions, laundry, bags, and the general chaos of a 
 
 The project is not yet marked fully complete. See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the original requirements, what is verified, and the remaining Phase 1 acceptance checks.
 
+### 0.1.6 test release
+
+**Published:** [Methaverse Pistolwhip'd 0.1.6](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.6)
+
+This is a UI-only design pass over the physically tested 0.1.5 Bluetooth implementation. The receiver, controller, and alarm actions are now settings-style switches; the alarm's separate start/stop buttons are combined into one switch. The controller switch still performs the existing manual 20-second BLE discovery and GATT connection. Automatic remembered reconnection is approved but intentionally deferred to a later phase, when its interaction design will be decided.
+
+- GitHub Actions run: [52258720485](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/actions/runs/52258720485)
+- Build commit / v0.1.6 tag target: `e871bd69b006107256ef17837f2780b666bfcb4e`
+- APK: `Methaverse-Pistolwhipd-0.1.6-debug.apk`
+- APK SHA-256: `f314568b3aabec020bd55d58d5d7963347c18be0e5f44bf58172672f743b28e0`
+- Automated unit tests, debug APK assembly, APK archive integrity, release publication, and exact tag-to-source verification passed.
+- Physical Samsung A16/A17 verification of the redesigned screen and all switch interactions remains pending.
+
 ### 0.1.5 test release
 
 This test APK keeps the OLED-black screen, white text, Android system font, and 30-pixel downward layout shift. It builds on 0.1.4's unfiltered BLE scan and addresses an app-specific callback-delivery failure observed on the Samsung A17 even though nRF Connect receives the A16's exact Methaverse advertisement. The scan now uses Android's system-managed PendingIntent BLE scanning API instead of in-process ScanCallback delivery. A dedicated manifest receiver forwards result batches into the open app, which checks the exact Methaverse service UUID and reports result counts, batches, strongest RSSI, Android API level, and scan failure details. This release is built from the exact source commit named by its release tag; its workflow verifies annotated or lightweight tag resolution before completion.
@@ -60,7 +73,7 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 
 **Still awaiting device validation:** controller operation with all network connectivity disabled; actual alarm-volume restoration; receiver behavior with screen off/in background and under battery restrictions; reconnect after disconnect/app restart; practical room-to-room range; DND/silent-mode behavior. These are separate from the successful core smoke test and are tracked in `PROJECT_PLAN.md`.
 
-**Automated verification:** The 0.1.5 GitHub Actions workflow ran Gradle unit tests, assembled the debug APK, checked APK archive integrity, published the release assets, and verified that the release tag resolves to the exact build commit. The workflow completed successfully.
+**Automated verification:** The 0.1.6 GitHub Actions workflow ran `./gradlew --no-daemon testDebugUnitTest assembleDebug`, checked APK archive integrity, published the release assets, and verified that the v0.1.6 tag resolves to the exact build commit. The workflow completed successfully. The 0.1.6 release APK was retrieved from the workflow artifact and its SHA-256 matched the published release checksum. The previous 0.1.5 functional baseline remains physically confirmed; 0.1.6 UI behavior still requires device testing.
 
 ## 🧭 How to test
 
@@ -118,9 +131,11 @@ The app has no account, analytics, cloud service, or internet permission. Androi
 ## 🧪 Validation status
 
 - [x] 0.1.5 Gradle unit tests and APK assembly passed in GitHub Actions.
-- [ ] 0.1.6 One UI-style settings layout and toggle behavior validated on the Samsung A16/A17.
+- [ ] Physically validate the 0.1.6 One UI-style settings layout and all three toggles on the Samsung A16/A17.
 - [x] 0.1.5 APK archive integrity check passed.
 - [x] 0.1.5 release published; tag resolves to the exact build commit.
+- [x] 0.1.6 unit tests, APK build, archive integrity, release publication, and exact tag/source verification passed.
+- [x] 0.1.6 published APK retrieved and SHA-256 verified against the release checksum.
 - [x] A16 receiver reached READY and advertised the Methaverse BLE service.
 - [x] A17 received the A16 advertisement in nRF Connect.
 - [x] A17 Methaverse controller discovered the A16, connected, and completed alarm start/stop (user-confirmed 2026-12-28).
