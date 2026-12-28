@@ -58,7 +58,7 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
 4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
 5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
-6. The controller scans nearby BLE advertisements for up to 20 seconds and locally checks each advertisement for the Methaverse service UUID. If it sees no BLE advertisements at all, or sees advertisements but none with the Methaverse UUID, the timeout message distinguishes those cases.
+6. The controller scans nearby BLE advertisements for up to 20 seconds. It explicitly routes callbacks through the main thread and handles both individual and batch results. The live status and timeout diagnostics report whether Android delivered scan callbacks, how many results/batches arrived, and the strongest signal.
 7. Approve Android's Bluetooth pairing/bonding prompt if shown.
 8. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
 9. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
@@ -84,6 +84,7 @@ gradle/wrapper/
   release-0.1.1.yml
   release-0.1.2.yml
   release-0.1.4.yml
+  release-0.1.5.yml
   verify-release-build.yml
   retrieve-release-apk.yml
   retrieve-release-apk-0.1.1.yml
@@ -123,9 +124,9 @@ The app has no account, analytics, cloud service, or internet permission. The fi
 
 ## 📝 Remaining device-test checklist
 
-- [ ] Confirm the receiver app reaches READY on the Samsung A17.
+- [ ] Confirm the receiver app reaches READY on the Samsung A16.
 - [ ] If startup fails, capture the complete in-app error text and Android error code.
-- [ ] Confirm the controller discovers the receiver before the 20-second timeout.
+- [ ] Confirm the Samsung A17 controller discovers the A16 receiver before the 20-second timeout.
 - [ ] Confirm first-time pairing, GATT service discovery, and alarm start/stop.
 - [ ] Confirm alarm volume restoration.
 - [ ] Confirm receiver remains advertising with screen off and in background.
