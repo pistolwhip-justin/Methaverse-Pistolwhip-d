@@ -78,7 +78,7 @@ class MainActivity : Activity() {
                 status.text = "Android BLE PendingIntent scan failed: ${scanError(errorCode)} (code $errorCode). API ${Build.VERSION.SDK_INT}; adapter=${adapter?.state}."
                 return
             }
-            val results = android.bluetooth.le.BluetoothLeScanner.getScanResultsFromIntent(intent) ?: emptyList()
+            val results = scanResultsFromIntent(intent)
             scanBatchCount++
             results.forEach(::processScanResult)
             if (results.isEmpty()) {
@@ -341,6 +341,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scanResultsFromIntent(intent: Intent): List<ScanResult> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(
+                android.bluetooth.le.BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT,
+                ScanResult::class.java
+            ) ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<ScanResult>(
+                android.bluetooth.le.BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT
+            ) ?: emptyList()
+        }
     private fun processScanResult(result: ScanResult) {
         if (scanPendingIntent == null) return
         scanAdvertisementCount++
