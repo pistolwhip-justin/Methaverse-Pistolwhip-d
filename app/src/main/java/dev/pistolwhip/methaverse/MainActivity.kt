@@ -330,8 +330,10 @@ class MainActivity : Activity() {
         } catch (e: SecurityException) {
             scanPendingIntent = null
             scanButton.isEnabled = true
-            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Nearby Devices + Location" else Manifest.permission.ACCESS_FINE_LOCATION
-            status.text = "Android denied the BLE scan: ${e.javaClass.simpleName}: ${e.message}. Required scan permission: $permission; granted=${checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED}."
+            val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+            val locationGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            status.text = "Android denied the BLE scan: ${e.javaClass.simpleName}: ${e.message}. Nearby Devices granted=$scanGranted; Location granted=$locationGranted."
         } catch (e: Exception) {
             scanPendingIntent = null
             scanButton.isEnabled = true
