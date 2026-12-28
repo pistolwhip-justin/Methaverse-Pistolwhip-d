@@ -327,6 +327,9 @@ class ReceiverService : Service() {
     override fun onDestroy() {
         stopAlarm()
         resetBluetooth()
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, "Receiver stopped. This phone is no longer advertising."))
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
