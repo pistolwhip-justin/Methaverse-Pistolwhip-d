@@ -50,15 +50,17 @@ class MainActivity : Activity() {
     private var bondReceiverRegistered = false
     private var scanCallback: ScanCallback? = null
     private var scanAdvertisementCount = 0
+    private var scanBatchCount = 0
+    private var strongestScanRssi: Int? = null
     private var pendingReceiverStart = false
     private var pendingScanStart = false
 
     private val scanTimeout = Runnable {
         stopScanning()
         status.text = if (scanAdvertisementCount == 0) {
-            "No nearby Bluetooth LE advertisements were reported by Android in 20 seconds. Check that Bluetooth is on for both phones, keep them nearby, and retry."
+            "BLE scan timed out with ZERO callbacks. Android accepted the scan request, but delivered no individual or batch results to Methaverse in 20 seconds. Scan callback was explicitly dispatched on the main thread (API ${Build.VERSION.SDK_INT}). nRF Connect working on this phone confirms the radio can receive BLE; this points to an app-specific Android scan callback/registration issue."
         } else {
-            "Android saw $scanAdvertisementCount nearby Bluetooth LE advertisement packets, but none contained the Methaverse service. The other phone may say READY while its signal is not reaching this scanner. Keep the phones nearby and retry."
+            "BLE scan timed out after receiving $scanAdvertisementCount result(s) in $scanBatchCount batch(es). Strongest RSSI: ${strongestScanRssi?.let { "$it dBm" } ?: "unknown"}. None contained the Methaverse service UUID. Check the advertisement details and retry."
         }
         scanButton.isEnabled = true
     }
@@ -266,51 +268,66 @@ class MainActivity : Activity() {
         ringButton.isEnabled = false
         stopButton.isEnabled = false
         scanAdvertisementCount = 0
-        status.text = "Searching nearby Bluetooth LE advertisements for Methaverse (20-second limit)…"
+        scanBatchCount = 0
+        strongestScanRssi = null
+        status.text = "Starting unfiltered BLE scan (20-second limit). Callback delivery: main thread; individual and batch results enabled…"
         scanButton.isEnabled = false
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                scanAdvertisementCount++
-                val advertisedUuids = result.scanRecord?.serviceUuids?.map { it.uuid }
-                if (!CommandProtocol.isMethaverseAdvertisement(advertisedUuids)) return
+                processScanResult(result)
+            }
 
-                try {
-                    scanner.stopScan(this)
-                } catch (_: Exception) {
-                }
-                mainHandler.removeCallbacks(scanTimeout)
-                scanCallback = null
-                runOnUiThread {
-                    status.text = "Methaverse receiver advertisement found. Connecting…"
-                    connect(result.device)
-                }
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                scanBatchCount++
+                results.forEach(::processScanResult)
             }
 
             override fun onScanFailed(errorCode: Int) {
                 mainHandler.removeCallbacks(scanTimeout)
                 scanCallback = null
-                runOnUiThread {
-                    scanButton.isEnabled = true
-                    status.text = "Bluetooth scan failed: ${scanError(errorCode)} (code $errorCode). Check Bluetooth and Nearby Devices permissions, then retry."
-                }
+                scanButton.isEnabled = true
+                status.text = "Bluetooth scan failed: ${scanError(errorCode)} (code $errorCode). API ${Build.VERSION.SDK_INT}; adapter=${adapter?.state}. Check Android Bluetooth scanning and Nearby Devices access."
             }
         }
         scanCallback = callback
         try {
-            // Some Android Bluetooth stacks mishandle offloaded 128-bit service-UUID filters.
-            // Scan without a hardware filter and match the advertised UUID in the app instead.
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-            scanner.startScan(null, settings, callback)
+            // Keep the scan unfiltered and perform exact UUID matching in app code.
+            // Explicitly route callbacks to the main looper; some OEM stacks behave
+            // differently when the framework chooses its internal callback thread.
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+                .setReportDelay(0L)
+                .build()
+            scanner.startScan(emptyList(), settings, callback, mainHandler)
+            status.text = "BLE scan request accepted. Waiting for individual or batch results (20-second limit)…"
             mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
         } catch (e: SecurityException) {
             scanCallback = null
             scanButton.isEnabled = true
-            status.text = "Android denied the Bluetooth scan: ${e.message}. Check Nearby Devices permissions."
+            status.text = "Android denied the Bluetooth scan: ${e.javaClass.simpleName}: ${e.message}. Nearby Devices permission is currently ${if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) "granted" else "not granted"}."
         } catch (e: Exception) {
             scanCallback = null
             scanButton.isEnabled = true
             status.text = "Could not start Bluetooth scan: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun processScanResult(result: ScanResult) {
+        scanAdvertisementCount++
+        if (strongestScanRssi == null || result.rssi > strongestScanRssi!!) {
+            strongestScanRssi = result.rssi
+        }
+        val advertisedUuids = result.scanRecord?.serviceUuids?.map { it.uuid }
+        if (CommandProtocol.isMethaverseAdvertisement(advertisedUuids)) {
+            stopScanning()
+            status.text = "Methaverse receiver advertisement found (RSSI ${result.rssi} dBm). Connecting…"
+            connect(result.device)
+            return
+        }
+        if (scanAdvertisementCount == 1 || scanAdvertisementCount % 10 == 0) {
+            status.text = "BLE scan active — $scanAdvertisementCount result(s), $scanBatchCount batch(es); strongest RSSI ${strongestScanRssi} dBm. Checking for Methaverse…"
         }
     }
 
