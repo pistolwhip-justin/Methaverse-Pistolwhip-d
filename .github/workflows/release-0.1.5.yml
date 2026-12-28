@@ -70,9 +70,9 @@ jobs:
             ## Methaverse Pistolwhip'd 0.1.5 — BLE scan callback compatibility test
 
             - Preserves the unfiltered BLE scan and exact local Methaverse service-UUID matching from 0.1.4.
-            - Explicitly dispatches Android BLE scan callbacks through the main looper.
-            - Requests all-match callbacks and immediate scan-result delivery.
-            - Handles both individual and batched scan results.
+            - Uses Android's system-managed PendingIntent BLE scan API and a dedicated manifest broadcast receiver for scan-result delivery.
+            - Requests all-match reporting and immediate result delivery; processes result batches.
+            - Requests Nearby Devices and Location permissions required by Android's BLE scan delivery path; the app does not read or store device location.
             - Adds live scan counts, batch counts, strongest RSSI, Android API level, adapter state, and detailed scan-failure reporting.
             - Preserves the receiver advertising/GATT implementation, app identity, OLED-black UI, white text, system font, and 30px downward layout offset.
             - Debug/sideload test APK; not a production-signed release.
