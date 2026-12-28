@@ -315,6 +315,7 @@ class MainActivity : Activity() {
     }
 
     private fun processScanResult(result: ScanResult) {
+        if (scanCallback == null) return
         scanAdvertisementCount++
         if (strongestScanRssi == null || result.rssi > strongestScanRssi!!) {
             strongestScanRssi = result.rssi
