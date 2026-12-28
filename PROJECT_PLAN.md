@@ -1,7 +1,7 @@
 # 🧭 Methaverse Pistolwhip'd — Requirements & Phase Plan
 
 **Status reviewed:** 2026-12-28  
-**Current release:** [0.1.5 test APK](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.5)  
+**Current test release:** [0.1.6 UI design APK](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.6)  
 **Repository:** https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d
 
 This document records the project scope and the verified state of the implementation. It separates user-approved requirements from implementation details, physical-device results, and items that remain unverified.
@@ -57,9 +57,11 @@ The current receiver implementation vibrates during the alarm. Earlier discussio
 - Receiver alarm uses the Android alarm audio stream, repeating tone generation, and vibration; the previous alarm-stream volume is saved in memory and restored by the stop handler.
 - No internet permission is declared in the Android manifest.
 
-### Reconnection behavior in the current source
+### Reconnection behavior and approved future requirement
 
-Android bonding is requested for a first connection, and an already bonded device can proceed directly to GATT service discovery when found again. However, the controller currently requires the user to tap **FIND / CONNECT TO HER PHONE** to scan again. The app does not persist a selected receiver address or automatically reconnect after a disconnect or app restart. The project record mentions remembered reconnection, but does not clearly establish whether automatic reconnection without a user tap is required. Do not silently implement that behavior; treat it as a decision to settle before changing connection lifecycle behavior.
+Android bonding is requested for a first connection, and an already bonded device can proceed directly to GATT service discovery when found again. In 0.1.6, the controller switch still starts the existing user-initiated BLE scan; it does not automatically reconnect after a disconnect or app restart.
+
+**User decision recorded 2026-12-28:** Automatic reconnection to the previously paired/selected receiver when it returns within Bluetooth range is approved. Its interaction model and user experience are intentionally deferred until the development phase after the immediate UI design phase. Do not implement auto-reconnection or invent its UX in 0.1.6.
 
 ## 📊 Phase 1 status
 
@@ -114,6 +116,38 @@ Phase 1 is complete only when the core flow remains reliable under the required 
 - The 0.1.5 release workflow run succeeded: [GitHub Actions run 52253237709](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/actions/runs/52253237709).
 - The v0.1.5 tag resolves to the workflow's exact source commit: `e84addf633920acb18a72662461540fdc5a0368b`.
 - The current main branch also contains the subsequent README verification commit; that later documentation commit is not the APK's source commit.
+
+## 🎨 Immediate next phase — UI design pass (0.1.6)
+
+**Scope:** UI presentation and control affordances only. Preserve the working BLE discovery, connection, pairing, and alarm command path. Do not implement automatic reconnection in this phase.
+
+### User-approved visual requirements
+
+1. Move the content lower on the screen and use Samsung One UI settings-like margins, line lengths, line spacing, and row spacing.
+2. Replace action buttons with settings-style toggles; match Samsung Settings switch sizing and colors as closely as practical.
+3. Use system-selected font family and font scaling, with One UI-like text sizes and weights.
+4. Main screen should resemble a Samsung One UI 9 Settings page in dark mode, retaining the established OLED-black background.
+5. Receiver toggle label: **Allow the Methaverse to be Pistolwhip'd to return this phone**.
+6. Controller toggle label: **Permanently connect to ether-traveling phone**. In 0.1.6 this still invokes the existing manual scan/connect behavior; automatic reconnection is not included yet.
+7. App title: **Methaverse Pistolwhip'd**, in proper case, positioned and sized like a Samsung Settings page heading.
+8. Convert the alarm start/stop controls into a single alarm toggle.
+
+### 0.1.6 design-phase acceptance gate
+
+- [ ] App title is proper case and follows One UI settings-page heading placement/scale.
+- [ ] Receiver, controller, and alarm actions are switches rather than buttons.
+- [ ] Tapping a setting row as well as its switch changes its state.
+- [ ] Toggle size, active/inactive colors, row spacing, margins, and dividers are consistent with the intended One UI settings aesthetic.
+- [ ] System font selection and Android font scaling are respected.
+- [ ] Receiver on/off still starts/stops advertising correctly.
+- [ ] Controller toggle still discovers/connects using the proven 0.1.5 BLE scan implementation.
+- [ ] Alarm toggle still starts/stops the remote alarm.
+- [ ] No automatic reconnect behavior is introduced in this phase.
+- [ ] README and release notes describe the delivered UI and the deferred automatic-reconnect behavior.
+
+### Deferred to the development phase after this design phase
+
+Implement the approved automatic reconnection requirement and determine its user experience at that time. The controller should automatically reconnect to the remembered receiver when it returns within Bluetooth range after the initial pairing/selection. The exact UI states, persistence rules, background behavior, and user controls remain intentionally undecided until that later phase.
 
 ## 🧱 Later phases
 
