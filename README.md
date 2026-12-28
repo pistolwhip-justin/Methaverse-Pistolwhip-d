@@ -1,6 +1,6 @@
 # 📱 Methaverse Pistolwhip'd
 
-![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20test%20build-blue) ![Release](https://img.shields.io/badge/release-v0.1.5-success)
+![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white) ![Phase](https://img.shields.io/badge/phase-1%20field%20validation-orange) ![Release](https://img.shields.io/badge/release-v0.1.5-success)
 
 An offline-first Android Bluetooth remote designed to make a misplaced phone easy to find. One phone advertises itself as the receiver; the other scans for it and sends an alarm command. The controller does not need cellular service, Wi-Fi, or internet access.
 
@@ -8,9 +8,13 @@ An offline-first Android Bluetooth remote designed to make a misplaced phone eas
 
 Phones disappear into couch cushions, laundry, bags, and the general chaos of a small home. Calling a phone is useless when the controller has no service. Methaverse uses a direct Bluetooth Low Energy connection instead.
 
-## 🚧 Current phase — Phase 1 test build
+## 🚧 Current phase — Phase 1 field validation
 
 **Current test release:** [Methaverse Pistolwhip'd 0.1.5](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.1.5)
+
+**Physical smoke test confirmed by the user on 2026-12-28:** Samsung A16 as the receiver/phone to find and Samsung A17 as the controller. The A17 discovered the A16, connected to its Methaverse GATT service, and successfully sent alarm start and stop commands. This closes the earlier BLE discovery/callback blocker and verifies the core remote alarm cycle on the two phones.
+
+The project is not yet marked fully complete. See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the original requirements, what is verified, and the remaining Phase 1 acceptance checks.
 
 ### 0.1.5 test release
 
@@ -23,17 +27,17 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 - Text uses Android's default system typeface; no bundled/custom font overrides the phone's font setting.
 - The complete screen content starts 30 physical pixels lower than in 0.1.2.
 
-### BLE fixes included
+### BLE implementation
 
 - Receiver startup checks Bluetooth Connect and Bluetooth Advertise permissions before starting the BLE GATT server or advertiser.
 - Receiver startup reports its progress in the app, including GATT server opening, service registration, and Android advertising callback results.
-- Advertising failures display a human-readable reason and Android error code in the app, not just a notification.
+- Advertising failures display a human-readable reason and Android error code in the app.
 - The receiver reports **READY** only after Android confirms that BLE advertising has started.
 - Controller discovery scans without a hardware UUID filter, then locally matches the Methaverse 128-bit service UUID in each BLE advertisement.
 - Controller discovery uses Android's system-managed PendingIntent scan API, with an explicit broadcast receiver for scan-result delivery.
 - All-match reporting and immediate result delivery are requested; result batches are processed and checked locally.
 - Live scan status and timeout diagnostics include received result count, batch count, strongest RSSI, Android API level, and scan failure codes.
-- Bluetooth scan failures, connection failures, and GATT service-discovery failures display actionable status messages.
+- The controller connects over BLE, requests Android bonding when the devices are not already bonded, and discovers the encrypted Methaverse command characteristic.
 - The user-facing app name is **Methaverse Pistolwhip'd**.
 
 ### Phase 1 functionality
@@ -44,21 +48,23 @@ This test APK keeps the OLED-black screen, white text, Android system font, and 
 - Alarm command characteristic requires an encrypted Bluetooth connection.
 - Controller sends alarm-start and alarm-stop commands.
 - Receiver raises alarm-stream volume, sounds a repeating tone, and vibrates.
-- Stopping the alarm restores the previous alarm-stream volume.
+- Stopping the alarm stops sound/vibration and restores the previous alarm-stream volume in the implementation.
 - The local Bluetooth path does not require internet access on either phone.
 
-**Automated verification:** The dedicated release workflow runs Gradle unit tests, assembles the debug APK, checks APK archive integrity, publishes the release assets, and verifies that the release tag resolves to the exact build commit. A second workflow retrieves the published APK and checks its SHA-256.
+**Physical verification confirmed:** A16 receiver advertising, A17 BLE discovery, connection to the Methaverse service, and remote alarm start/stop.
 
-**Physical-device validation still required:** Receiver advertising on the Samsung A17, controller discovery on the other phone, first-time bonding, reconnection, alarm sound/vibration, stop behavior, volume restoration, background survival, screen-off behavior, and DND/silent behavior. A successful CI build does not prove these device behaviors.
+**Still awaiting device validation:** controller operation with all network connectivity disabled; actual alarm-volume restoration; receiver behavior with screen off/in background and under battery restrictions; reconnect after disconnect/app restart; practical room-to-room range; DND/silent-mode behavior. These are separate from the successful core smoke test and are tracked in `PROJECT_PLAN.md`.
+
+**Automated verification:** The 0.1.5 GitHub Actions workflow ran Gradle unit tests, assembled the debug APK, checked APK archive integrity, published the release assets, and verified that the release tag resolves to the exact build commit. The workflow completed successfully.
 
 ## 🧭 How to test
 
-1. Install the same 0.1.5 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first, then install 0.1.5.
+1. Install the same 0.1.5 debug APK on both Android phones. If Android refuses to update the previous debug build because its signing key differs, uninstall the previous test version first.
 2. On the phone you want to find, open **Methaverse Pistolwhip'd** and tap **MAKE THIS THE PHONE TO FIND**.
 3. Grant the requested **Nearby Devices** permissions (Bluetooth Connect and Bluetooth Advertise). If either was previously denied, enable it under Android Settings > Apps > Methaverse Pistolwhip'd > Permissions, then reopen the app and retry.
-4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**. Do not start the controller scan before this appears.
+4. Keep Bluetooth enabled. Wait until the app itself displays **READY — Methaverse is advertising and ready for the controller**.
 5. On the controller phone, tap **FIND / CONNECT TO HER PHONE** and grant Nearby Devices permission if requested.
-6. The controller scans nearby BLE advertisements for up to 20 seconds using Android's system-managed PendingIntent API. Grant both Nearby Devices and Location permissions when requested; the location permission is required by Android's BLE scan delivery path and the app does not use it to determine or store location. The live status and timeout diagnostics report whether Android delivered scan-result broadcasts, how many results/batches arrived, and the strongest signal.
+6. The controller scans nearby BLE advertisements for up to 20 seconds using Android's system-managed PendingIntent API. Grant both Nearby Devices and Location permissions when requested; the location permission is required by Android's BLE scan delivery path and the app does not use it to determine or store location.
 7. Approve Android's Bluetooth pairing/bonding prompt if shown.
 8. When the controller reports that it is paired and connected, tap **SOUND ALARM**.
 9. Tap **STOP ALARM** to stop the sound/vibration and restore the previous alarm volume.
@@ -80,15 +86,11 @@ gradle/wrapper/
   gradle-wrapper.jar
   gradle-wrapper.properties
 .github/workflows/
-  release-0.1.0.yml
-  release-0.1.1.yml
-  release-0.1.2.yml
-  release-0.1.4.yml
-  release-0.1.5.yml
+  release-0.1.0.yml through release-0.1.5.yml
   verify-release-build.yml
-  retrieve-release-apk.yml
-  retrieve-release-apk-0.1.1.yml
-  retrieve-release-apk-0.1.2.yml
+  retrieve-release-apk*.yml
+PROJECT_PLAN.md
+README.md
 ```
 
 ## 🛠️ Build
@@ -113,29 +115,24 @@ The app has no account, analytics, cloud service, or internet permission. Androi
 
 ## 🧪 Validation status
 
-- Receiver permission gating and status reporting: implemented.
-- Controller scan timeout, unfiltered BLE discovery, local service-UUID matching, and advertisement-count diagnostics: implemented.
-- User-facing app label and in-app branding: updated to Methaverse Pistolwhip'd.
-- Version 0.1.1 Gradle unit tests and APK assembly: passed in GitHub Actions.
-- Version 0.1.2 Gradle unit tests, APK assembly, release publication, and exact-source tag verification: passed in GitHub Actions.
-- Version 0.1.4: Gradle unit tests, APK assembly, APK archive integrity, GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. Physical testing on the A16/A17 exposed an app-specific zero-callback scan failure; nRF Connect independently confirmed the A16 advertisement and service UUID are visible to the A17.
-- Version 0.1.5: Gradle unit tests, APK assembly, APK archive integrity, immutable GitHub Release publication, exact-source tag verification, and in-chat artifact retrieval/checksum verification: passed. The Samsung A16/A17 physical BLE discovery test remains pending.
-- Physical-device install and BLE behavior: not yet verified.
-
-## 📝 Remaining device-test checklist
-
-- [ ] Confirm the receiver app reaches READY on the Samsung A16.
-- [ ] If startup fails, capture the complete in-app error text and Android error code.
-- [ ] Confirm the Samsung A17 controller discovers the A16 receiver before the 20-second timeout.
-- [ ] Confirm first-time pairing, GATT service discovery, and alarm start/stop.
-- [ ] Confirm alarm volume restoration.
-- [ ] Confirm receiver remains advertising with screen off and in background.
-- [ ] Confirm behavior with DND/silent settings and VPN enabled.
+- [x] 0.1.5 Gradle unit tests and APK assembly passed in GitHub Actions.
+- [x] 0.1.5 APK archive integrity check passed.
+- [x] 0.1.5 release published; tag resolves to the exact build commit.
+- [x] A16 receiver reached READY and advertised the Methaverse BLE service.
+- [x] A17 received the A16 advertisement in nRF Connect.
+- [x] A17 Methaverse controller discovered the A16, connected, and completed alarm start/stop (user-confirmed 2026-12-28).
+- [ ] Verify controller operation with Wi-Fi/mobile data disabled.
+- [ ] Verify the receiver's previous alarm volume is restored after remote stop.
+- [ ] Verify receiver advertising/alarm operation with screen off and app in background.
+- [ ] Verify behavior under Samsung battery optimization / power-saving restrictions.
+- [ ] Verify reconnect after Bluetooth disconnect and after app restart.
+- [ ] Verify practical range in the intended home environment.
+- [ ] Verify behavior under DND/silent settings.
 - [ ] Verify the app name in installer, Android Settings > Apps, home screen/launcher, and app drawer.
 
-## 🗺️ Future possibilities
+## 🗺️ Future scope
 
-Potential later additions include proximity feedback, flashlight signaling, configurable alarm patterns, multiple paired controllers/receivers, saved-device management, and other explicitly authorized remote actions. These are future ideas only; they do not expand Phase 1.
+No additional remote-control features or feature expansion have been approved. The project remains focused on finding the phone. Any later phase must be based on an explicit user-approved requirement rather than assistant-proposed extras.
 
 ## 🙌 Acknowledgments
 
