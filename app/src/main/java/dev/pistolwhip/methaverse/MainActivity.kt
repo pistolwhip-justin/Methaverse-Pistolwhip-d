@@ -2,6 +2,7 @@ package dev.pistolwhip.methaverse
 
 import android.Manifest
 import android.app.Activity
+import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -34,6 +35,8 @@ class MainActivity : Activity() {
         private const val REQUEST_RECEIVER_PERMISSIONS = 10
         private const val REQUEST_CONTROLLER_PERMISSIONS = 11
         private const val SCAN_TIMEOUT_MS = 20_000L
+        private const val ACTION_BLE_SCAN_RESULTS = "dev.pistolwhip.methaverse.BLE_SCAN_RESULTS"
+        private const val REQUEST_BLE_SCAN = 150
     }
 
     private val serviceUuid = CommandProtocol.SERVICE_UUID
@@ -48,7 +51,8 @@ class MainActivity : Activity() {
     private lateinit var stopButton: Button
     private var connectedAddress: String? = null
     private var bondReceiverRegistered = false
-    private var scanCallback: ScanCallback? = null
+    private var scanPendingIntent: PendingIntent? = null
+    private var scanResultReceiverRegistered = false
     private var scanAdvertisementCount = 0
     private var scanBatchCount = 0
     private var strongestScanRssi: Int? = null
@@ -63,6 +67,25 @@ class MainActivity : Activity() {
             "BLE scan timed out after receiving $scanAdvertisementCount result(s) in $scanBatchCount batch(es). Strongest RSSI: ${strongestScanRssi?.let { "$it dBm" } ?: "unknown"}. None contained the Methaverse service UUID. Check the advertisement details and retry."
         }
         scanButton.isEnabled = true
+    }
+
+    private val scanResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_BLE_SCAN_RESULTS) return
+            if (intent.hasExtra(android.bluetooth.le.BluetoothLeScanner.EXTRA_ERROR_CODE)) {
+                val errorCode = intent.getIntExtra(android.bluetooth.le.BluetoothLeScanner.EXTRA_ERROR_CODE, -1)
+                stopScanning()
+                scanButton.isEnabled = true
+                status.text = "Android BLE PendingIntent scan failed: ${scanError(errorCode)} (code $errorCode). API ${Build.VERSION.SDK_INT}; adapter=${adapter?.state}."
+                return
+            }
+            val results = android.bluetooth.le.BluetoothLeScanner.getScanResultsFromIntent(intent)
+            scanBatchCount++
+            results.forEach(::processScanResult)
+            if (results.isEmpty()) {
+                status.text = "BLE PendingIntent scan is active; Android delivered an empty result batch."
+            }
+        }
     }
 
     private val bluetoothEvents = object : BroadcastReceiver() {
@@ -108,6 +131,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothEvents, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(bluetoothEvents, filter)
         bondReceiverRegistered = true
+        val scanFilter = IntentFilter(ACTION_BLE_SCAN_RESULTS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanResultReceiver, scanFilter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(scanResultReceiver, scanFilter)
+        scanResultReceiverRegistered = true
     }
 
     private fun buildUi() {
@@ -273,49 +300,48 @@ class MainActivity : Activity() {
         status.text = "Starting unfiltered BLE scan (20-second limit). Callback delivery: main thread; individual and batch results enabled…"
         scanButton.isEnabled = false
 
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                processScanResult(result)
-            }
-
-            override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                scanBatchCount++
-                results.forEach(::processScanResult)
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                mainHandler.removeCallbacks(scanTimeout)
-                scanCallback = null
-                scanButton.isEnabled = true
-                status.text = "Bluetooth scan failed: ${scanError(errorCode)} (code $errorCode). API ${Build.VERSION.SDK_INT}; adapter=${adapter?.state}. Check Android Bluetooth scanning and Nearby Devices access."
-            }
-        }
-        scanCallback = callback
         try {
-            // Keep the scan unfiltered and perform exact UUID matching in app code.
-            // Explicitly route callbacks to the main looper; some OEM stacks behave
-            // differently when the framework chooses its internal callback thread.
+            // Use Android's PendingIntent-based scanner rather than ScanCallback.
+            // This gives the Bluetooth stack a system-managed delivery target and
+            // avoids relying on an in-process callback registration/thread.
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                 .setReportDelay(0L)
                 .build()
-            scanner.startScan(emptyList<android.bluetooth.le.ScanFilter>(), settings, callback, mainHandler)
-            status.text = "BLE scan request accepted. Waiting for individual or batch results (20-second limit)…"
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val pendingIntent = PendingIntent.getBroadcast(
+                this,
+                REQUEST_BLE_SCAN,
+                Intent(ACTION_BLE_SCAN_RESULTS).setPackage(packageName),
+                flags
+            )
+            scanPendingIntent = pendingIntent
+            val startResult = scanner.startScan(emptyList<android.bluetooth.le.ScanFilter>(), settings, pendingIntent)
+            if (startResult != BluetoothStatusCodes.SUCCESS) {
+                scanPendingIntent = null
+                pendingIntent.cancel()
+                scanButton.isEnabled = true
+                status.text = "Android rejected the PendingIntent BLE scan request (status $startResult). API ${Build.VERSION.SDK_INT}; adapter=${bt.state}."
+                return
+            }
+            status.text = "Android accepted the system-managed BLE scan. Waiting for scan-result broadcasts (20-second limit)…"
             mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
         } catch (e: SecurityException) {
-            scanCallback = null
+            scanPendingIntent = null
             scanButton.isEnabled = true
-            status.text = "Android denied the Bluetooth scan: ${e.javaClass.simpleName}: ${e.message}. Nearby Devices permission is currently ${if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) "granted" else "not granted"}."
+            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION
+            status.text = "Android denied the BLE scan: ${e.javaClass.simpleName}: ${e.message}. Required scan permission: $permission; granted=${checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED}."
         } catch (e: Exception) {
-            scanCallback = null
+            scanPendingIntent = null
             scanButton.isEnabled = true
-            status.text = "Could not start Bluetooth scan: ${e.javaClass.simpleName}: ${e.message}"
+            status.text = "Could not start PendingIntent BLE scan: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
     private fun processScanResult(result: ScanResult) {
-        if (scanCallback == null) return
+        if (scanPendingIntent == null) return
         scanAdvertisementCount++
         if (strongestScanRssi == null || result.rssi > strongestScanRssi!!) {
             strongestScanRssi = result.rssi
@@ -344,12 +370,13 @@ class MainActivity : Activity() {
 
     private fun stopScanning() {
         mainHandler.removeCallbacks(scanTimeout)
-        val callback = scanCallback ?: return
+        val pendingIntent = scanPendingIntent ?: return
         try {
-            adapter?.bluetoothLeScanner?.stopScan(callback)
+            adapter?.bluetoothLeScanner?.stopScan(pendingIntent)
         } catch (_: Exception) {
         }
-        scanCallback = null
+        scanPendingIntent = null
+        pendingIntent.cancel()
     }
 
     private fun connect(device: BluetoothDevice) {
@@ -454,6 +481,7 @@ class MainActivity : Activity() {
         stopScanning()
         gatt?.close()
         if (bondReceiverRegistered) unregisterReceiver(bluetoothEvents)
+        if (scanResultReceiverRegistered) unregisterReceiver(scanResultReceiver)
         super.onDestroy()
     }
 }
