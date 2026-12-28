@@ -61,7 +61,7 @@ class MainActivity : Activity() {
     private val scanTimeout = Runnable {
         stopScanning()
         status.text = if (scanAdvertisementCount == 0) {
-            "BLE scan timed out with ZERO callbacks. Android accepted the scan request, but delivered no individual or batch results to Methaverse in 20 seconds. PendingIntent results are delivered through a system-managed broadcast (API ${Build.VERSION.SDK_INT}). nRF Connect working on this phone confirms the radio can receive BLE; this points to an app-specific Android scan callback/registration issue."
+            "BLE scan timed out with ZERO result broadcasts. Android accepted the scan request, but delivered no scan results to Methaverse in 20 seconds. PendingIntent results are delivered through a system-managed broadcast (API ${Build.VERSION.SDK_INT}). nRF Connect working on this phone confirms the radio can receive BLE; this points to an app-specific Android scan callback/registration issue."
         } else {
             "BLE scan timed out after receiving $scanAdvertisementCount result(s) in $scanBatchCount batch(es). Strongest RSSI: ${strongestScanRssi?.let { "$it dBm" } ?: "unknown"}. None contained the Methaverse service UUID. Check the advertisement details and retry."
         }
@@ -296,7 +296,7 @@ class MainActivity : Activity() {
         scanAdvertisementCount = 0
         scanBatchCount = 0
         strongestScanRssi = null
-        status.text = "Starting unfiltered BLE scan (20-second limit). system-managed scan-result broadcasts…"
+        status.text = "Starting unfiltered BLE scan (20-second limit) using system-managed scan-result broadcasts…"
         scanButton.isEnabled = false
 
         try {
@@ -486,6 +486,8 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+}
+
 internal object BleScanContract {
     const val ACTION_FORWARDED_RESULTS = "dev.pistolwhip.methaverse.BLE_SCAN_RESULTS_FORWARDED"
 }
@@ -497,4 +499,4 @@ class BleScanBroadcastReceiver : BroadcastReceiver() {
         context.sendBroadcast(forwarded)
     }
 }
-}
+
