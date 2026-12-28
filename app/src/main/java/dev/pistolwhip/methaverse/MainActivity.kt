@@ -234,6 +234,9 @@ class MainActivity : Activity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(14), 0, dp(14)); minimumHeight = dp(88)
+            isClickable = true; isFocusable = true
+            setOnClickListener { control.isChecked = !control.isChecked }
+            control.contentDescription = title
             val textColumn = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
                 addView(TextView(this@MainActivity).apply {
