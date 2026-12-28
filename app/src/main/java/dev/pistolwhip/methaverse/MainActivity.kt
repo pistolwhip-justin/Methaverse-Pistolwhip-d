@@ -52,7 +52,7 @@ class MainActivity : Activity() {
     private lateinit var controllerSwitch: Switch
     private lateinit var alarmSwitch: Switch
     private var suppressSwitchCallbacks = false
-    private var pendingAlarmCommand: Int? = null: Button
+    private var pendingAlarmCommand: Int? = null
     private var connectedAddress: String? = null
     private var bondReceiverRegistered = false
     private var scanPendingIntent: PendingIntent? = null
@@ -416,6 +416,7 @@ class MainActivity : Activity() {
             if (startResult != BluetoothStatusCodes.SUCCESS) {
                 scanPendingIntent = null
                 pendingIntent.cancel()
+                setSwitchChecked(controllerSwitch, false)
                 status.text = "Android rejected the PendingIntent BLE scan request (status $startResult). API ${Build.VERSION.SDK_INT}; adapter=${bt.state}."
                 return
             }
@@ -426,10 +427,12 @@ class MainActivity : Activity() {
             val scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
             val locationGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            setSwitchChecked(controllerSwitch, false)
             status.text = "Android denied the BLE scan: ${e.javaClass.simpleName}: ${e.message}. Nearby Devices granted=$scanGranted; Location granted=$locationGranted."
         } catch (e: Exception) {
             scanPendingIntent = null
 
+            setSwitchChecked(controllerSwitch, false)
             status.text = "Could not start PendingIntent BLE scan: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
