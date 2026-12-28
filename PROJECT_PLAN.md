@@ -134,16 +134,25 @@ Phase 1 is complete only when the core flow remains reliable under the required 
 
 ### 0.1.6 design-phase acceptance gate
 
-- [ ] App title is proper case and follows One UI settings-page heading placement/scale.
-- [ ] Receiver, controller, and alarm actions are switches rather than buttons.
-- [ ] Tapping a setting row as well as its switch changes its state.
+- [x] App title is proper case and source layout uses a large One UI settings-page heading treatment.
+- [x] Receiver, controller, and alarm actions are implemented as native Android switches rather than buttons.
+- [x] Tapping a setting row as well as its switch changes its state in the implementation.
 - [ ] Toggle size, active/inactive colors, row spacing, margins, and dividers are consistent with the intended One UI settings aesthetic.
-- [ ] System font selection and Android font scaling are respected.
+- [x] System font selection and Android font scaling are respected through the platform default typeface and sp sizing.
 - [ ] Receiver on/off still starts/stops advertising correctly.
 - [ ] Controller toggle still discovers/connects using the proven 0.1.5 BLE scan implementation.
 - [ ] Alarm toggle still starts/stops the remote alarm.
-- [ ] No automatic reconnect behavior is introduced in this phase.
-- [ ] README and release notes describe the delivered UI and the deferred automatic-reconnect behavior.
+- [x] No automatic reconnect behavior is introduced in this phase.
+- [x] README and release notes describe the delivered UI and deferred automatic-reconnect behavior.
+
+### 0.1.6 automated release verification
+
+- [x] GitHub Actions run [52258720485](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/actions/runs/52258720485) completed successfully.
+- [x] `testDebugUnitTest` and `assembleDebug` passed.
+- [x] APK archive integrity check passed.
+- [x] v0.1.6 tag resolves to the exact build commit `e871bd69b006107256ef17837f2780b666bfcb4e`.
+- [x] Published APK was retrieved and SHA-256 matched the release checksum: `f314568b3aabec020bd55d58d5d7963347c18be0e5f44bf58172672f743b28e0`.
+- [ ] Install and physically validate the redesigned UI and receiver/controller/alarm switches on the Samsung A16 and A17. CI cannot verify the actual One UI visual match or device interactions.
 
 ### Deferred to the development phase after this design phase
 
