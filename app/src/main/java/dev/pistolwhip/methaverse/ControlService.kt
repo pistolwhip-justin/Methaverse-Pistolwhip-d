@@ -76,8 +76,9 @@ class ControlService : Service() {
             requestStopAll()
             return START_NOT_STICKY
         }
+        val wasReceiverEnabled = DeviceRegistry.isReceiverEnabled(this)
         DeviceRegistry.setReceiverEnabled(this, false)
-        if (DeviceRegistry.isReceiverEnabled(this)) startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
+        if (wasReceiverEnabled) startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
         startScanning()
         return START_STICKY
     }
@@ -173,7 +174,25 @@ class ControlService : Service() {
                 override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
                     if (status != BluetoothGatt.GATT_SUCCESS && characteristic.uuid == CommandProtocol.COMMAND_UUID) {
                         scheduleRetry(address)
+                    } else if (status == BluetoothGatt.GATT_SUCCESS && characteristic.uuid == CommandProtocol.COMMAND_UUID &&
+                        characteristic.value?.firstOrNull()?.toInt() == CommandProtocol.STOP_ALARM) {
+                        val state = g.getService(CommandProtocol.SERVICE_UUID)?.getCharacteristic(CommandProtocol.STATE_UUID)
+                        if (state != null) {
+                            @Suppress("DEPRECATION")
+                            g.readCharacteristic(state)
+                        }
                     }
+                }
+
+                @Deprecated("Deprecated callback retained for older Android versions")
+                override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && characteristic.uuid == CommandProtocol.STATE_UUID)
+                        handleState(address, characteristic.value)
+                }
+
+                override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && characteristic.uuid == CommandProtocol.STATE_UUID)
+                        handleState(address, value)
                 }
             }, BluetoothDevice.TRANSPORT_LE)
             clients[address] = gatt
