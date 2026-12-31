@@ -57,6 +57,9 @@ class ControlService : Service() {
     private var scanner: android.bluetooth.le.BluetoothLeScanner? = null
     private var stopRequested = false
     private var hadReceiver = false
+    private val discoveryGrace = Runnable {
+        if (active.isEmpty() && hadReceiver && !stopRequested) stopSession("All discovered receivers stopped; discovery window completed.")
+    }
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handleResult(result)
@@ -207,14 +210,14 @@ class ControlService : Service() {
     }
 
     private fun scheduleRetry(address: String) {
-        if (stopRequested) return
-        seen.remove(address)
         main.postDelayed({
-            if (!stopRequested && active.contains(address)) {
-                try {
-                    val device = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.getRemoteDevice(address)
-                    if (device != null) connect(device)
-                } catch (_: Exception) { }
+            if (active.contains(address)) {
+                if (stopRequested) {
+                    try {
+                        val device = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.getRemoteDevice(address)
+                        if (device != null) connect(device)
+                    } catch (_: Exception) { }
+                } else seen.remove(address)
             }
         }, 2200L)
     }
@@ -259,18 +262,24 @@ class ControlService : Service() {
     }
 
     private fun updateAggregate() {
+        main.removeCallbacks(discoveryGrace)
         if (active.isNotEmpty()) {
             hadReceiver = true
             setState(this, if (stopRequested) STOPPING else ACTIVE)
             updateNotification("Alerting ${active.size} Methaverse receiver(s)")
-        } else if (hadReceiver) {
+        } else if (hadReceiver && stopRequested) {
             stopSession("Every receiver in this session confirmed stop.")
+        } else if (hadReceiver) {
+            setState(this, SEARCHING)
+            updateNotification("Checking for additional paired receivers…")
+            main.postDelayed(discoveryGrace, 5000L)
         } else {
             setState(this, SEARCHING)
         }
     }
 
     private fun stopSession(message: String) {
+        main.removeCallbacks(discoveryGrace)
         stopScanning()
         clients.values.forEach { try { it.disconnect(); it.close() } catch (_: Exception) { } }
         clients.clear(); active.clear(); pendingCommands.clear()
@@ -299,6 +308,7 @@ class ControlService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
         stopScanning()
         clients.values.forEach { try { it.close() } catch (_: Exception) { } }
         clients.clear()
