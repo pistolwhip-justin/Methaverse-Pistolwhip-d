@@ -165,7 +165,7 @@ class ControlService : Service() {
                 }
 
                 override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-                    if (status != BluetoothGatt.GATT_SUCCESS) { scheduleRetry(address); return }
+                    if (status != BluetoothGatt.GATT_SUCCESS) { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
                     val command = pendingCommands.remove(g) ?: return
                     val requested = if (stopRequested) CommandProtocol.STOP_ALARM else CommandProtocol.START_ALARM
                     if (writeCommand(g, command, requested)) {
@@ -225,13 +225,13 @@ class ControlService : Service() {
 
     private fun scheduleRetry(address: String) {
         main.postDelayed({
-            if (active.contains(address)) {
-                if (stopRequested) {
-                    try {
-                        val device = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.getRemoteDevice(address)
-                        if (device != null) connect(device)
-                    } catch (_: Exception) { }
-                } else seen.remove(address)
+            if (active.contains(address) && stopRequested) {
+                try {
+                    val device = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.getRemoteDevice(address)
+                    if (device != null) connect(device)
+                } catch (_: Exception) { }
+            } else {
+                seen.remove(address)
             }
         }, 2200L)
     }
