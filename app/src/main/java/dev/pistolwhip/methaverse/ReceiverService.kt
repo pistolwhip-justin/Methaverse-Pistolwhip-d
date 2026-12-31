@@ -241,12 +241,13 @@ class ReceiverService : Service() {
                 BluetoothGattCharacteristic(COMMAND_UUID, BluetoothGattCharacteristic.PROPERTY_WRITE,
                     BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED)
             )
-            stateCharacteristic = BluetoothGattCharacteristic(STATE_UUID,
+            val state = BluetoothGattCharacteristic(STATE_UUID,
                 BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                 BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED)
-            stateCharacteristic?.addDescriptor(BluetoothGattDescriptor(CommandProtocol.CCCD_UUID,
+            state.addDescriptor(BluetoothGattDescriptor(CommandProtocol.CCCD_UUID,
                 BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED or BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED))
-            service.addCharacteristic(stateCharacteristic)
+            stateCharacteristic = state
+            service.addCharacteristic(state)
             if (openedServer.addService(service).not()) {
                 fail("Android rejected the Methaverse GATT service registration request.")
             } else {
