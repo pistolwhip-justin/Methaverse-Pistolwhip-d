@@ -9,14 +9,17 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -34,10 +37,13 @@ class ReceiverService : Service() {
         const val ACTION_START = "dev.pistolwhip.methaverse.START_RECEIVER"
         const val ACTION_STATUS = "dev.pistolwhip.methaverse.RECEIVER_STATUS"
         const val EXTRA_STATUS = "status"
+        const val ACTION_STOP = "dev.pistolwhip.methaverse.STOP_RECEIVER"
+        const val ACTION_RESTORE = "dev.pistolwhip.methaverse.RESTORE_RECEIVER"
         private const val CHANNEL = "methaverse_receiver"
         private const val NOTIFICATION_ID = 71
         val SERVICE_UUID = CommandProtocol.SERVICE_UUID
         val COMMAND_UUID = CommandProtocol.COMMAND_UUID
+        val STATE_UUID = CommandProtocol.STATE_UUID
     }
 
     private var server: BluetoothGattServer? = null
@@ -46,6 +52,15 @@ class ReceiverService : Service() {
     private var preparing = false
     private var tone: ToneGenerator? = null
     private var alarmRunning = false
+    private var stateCharacteristic: BluetoothGattCharacteristic? = null
+    private val connectedDevices = linkedSetOf<android.bluetooth.BluetoothDevice>()
+    private val alertEffects by lazy { AlertEffects(this) }
+    private var screenOffRegistered = false
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF && alarmRunning) stopAlarm()
+        }
+    }
     private var previousAlarmVolume: Int? = null
     private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val alarmHandler = Handler(Looper.getMainLooper())
@@ -61,12 +76,14 @@ class ReceiverService : Service() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
             advertising = true
             preparing = false
+            DeviceRegistry.setReceiverEnabled(this@ReceiverService, true)
             report("READY — Methaverse is advertising and ready for the controller.")
         }
 
         override fun onStartFailure(errorCode: Int) {
             advertising = false
             preparing = false
+            DeviceRegistry.setReceiverEnabled(this@ReceiverService, false)
             resetBluetooth()
             report("Bluetooth advertising failed: ${advertiseError(errorCode)} (code $errorCode). Tap MAKE THIS THE PHONE TO FIND to retry.")
         }
@@ -78,8 +95,20 @@ class ReceiverService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, notification("Starting Methaverse receiver"))
-        startReceiver()
+        startForeground(NOTIFICATION_ID, notification("Starting Methaverse receiver"),
+            if (Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
+        when (intent?.action) {
+            ACTION_STOP -> {
+                DeviceRegistry.setReceiverEnabled(this, false)
+                stopAlarm()
+                resetBluetooth()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_RESTORE, ACTION_START -> startReceiver()
+            null -> if (DeviceRegistry.isReceiverEnabled(this)) startReceiver() else { stopSelf(); return START_NOT_STICKY }
+            else -> startReceiver()
+        }
         return START_STICKY
     }
 
@@ -130,10 +159,14 @@ class ReceiverService : Service() {
                     newState: Int
                 ) {
                     if (status != BluetoothGatt.GATT_SUCCESS) {
+                        connectedDevices.remove(device)
                         report("Bluetooth connection error ($status). Receiver advertising remains active: $advertising.")
                     } else if (newState == BluetoothProfile.STATE_CONNECTED) {
+                        connectedDevices.add(device)
+                        if (device.bondState == android.bluetooth.BluetoothDevice.BOND_BONDED) DeviceRegistry.remember(this@ReceiverService, device)
                         report("Controller connected to Methaverse.")
                     } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                        connectedDevices.remove(device)
                         report(if (advertising) "READY — Methaverse is advertising and ready for the controller." else "Controller disconnected. Receiver is not advertising.")
                     }
                 }
@@ -157,20 +190,43 @@ class ReceiverService : Service() {
                 ) {
                     val validCommand = characteristic.uuid == COMMAND_UUID && value.isNotEmpty()
                     if (validCommand) {
+                        if (device.bondState == android.bluetooth.BluetoothDevice.BOND_BONDED) DeviceRegistry.remember(this@ReceiverService, device)
                         when (value[0].toInt()) {
                             CommandProtocol.START_ALARM -> startAlarm()
                             CommandProtocol.STOP_ALARM -> stopAlarm()
                         }
                     }
-                    if (responseNeeded) {
-                        server?.sendResponse(
-                            device,
-                            requestId,
-                            if (validCommand) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED,
-                            0,
-                            null
-                        )
-                    }
+                    if (responseNeeded) server?.sendResponse(device, requestId,
+                        if (validCommand) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null)
+                }
+
+                override fun onDescriptorWriteRequest(
+                    device: android.bluetooth.BluetoothDevice,
+                    requestId: Int,
+                    descriptor: BluetoothGattDescriptor,
+                    preparedWrite: Boolean,
+                    responseNeeded: Boolean,
+                    offset: Int,
+                    value: ByteArray
+                ) {
+                    val valid = descriptor.uuid == CommandProtocol.CCCD_UUID &&
+                        value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                    if (responseNeeded) server?.sendResponse(device, requestId,
+                        if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null)
+                    if (valid) sendAlertState(device)
+                }
+
+                override fun onCharacteristicReadRequest(
+                    device: android.bluetooth.BluetoothDevice,
+                    requestId: Int,
+                    offset: Int,
+                    characteristic: BluetoothGattCharacteristic
+                ) {
+                    val value = if (characteristic.uuid == STATE_UUID) byteArrayOf(
+                        if (alarmRunning) CommandProtocol.ALERT_ACTIVE.toByte() else CommandProtocol.ALERT_STOPPED.toByte()) else byteArrayOf()
+                    server?.sendResponse(device, requestId,
+                        if (characteristic.uuid == STATE_UUID) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED,
+                        offset, value)
                 }
             })
 
@@ -182,12 +238,15 @@ class ReceiverService : Service() {
 
             val service = BluetoothGattService(SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY)
             service.addCharacteristic(
-                BluetoothGattCharacteristic(
-                    COMMAND_UUID,
-                    BluetoothGattCharacteristic.PROPERTY_WRITE,
-                    BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED
-                )
+                BluetoothGattCharacteristic(COMMAND_UUID, BluetoothGattCharacteristic.PROPERTY_WRITE,
+                    BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED)
             )
+            stateCharacteristic = BluetoothGattCharacteristic(STATE_UUID,
+                BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED)
+            stateCharacteristic?.addDescriptor(BluetoothGattDescriptor(CommandProtocol.CCCD_UUID,
+                BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED or BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED))
+            service.addCharacteristic(stateCharacteristic)
             if (openedServer.addService(service).not()) {
                 fail("Android rejected the Methaverse GATT service registration request.")
             } else {
@@ -257,6 +316,7 @@ class ReceiverService : Service() {
         }
         advertising = false
         resetGattServerOnly()
+        connectedDevices.clear()
         advertiser = null
     }
 
@@ -267,8 +327,15 @@ class ReceiverService : Service() {
     }
 
     private fun startAlarm() {
-        if (alarmRunning) return
+        if (alarmRunning) { notifyAlertState(CommandProtocol.ALERT_ACTIVE); return }
         alarmRunning = true
+        if (Build.VERSION.SDK_INT >= 29) {
+            try { startForeground(NOTIFICATION_ID, notification("Methaverse alert active"),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
+            catch (_: Exception) { }
+        }
+        registerScreenOffReceiver()
+        alertEffects.start()
         previousAlarmVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
@@ -276,7 +343,8 @@ class ReceiverService : Service() {
         val pattern = longArrayOf(0, 500, 250, 500, 250, 900)
         if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
         else @Suppress("DEPRECATION") vibrator.vibrate(pattern, 0)
-        report("ALARM ACTIVE — use the controller to stop.")
+        notifyAlertState(CommandProtocol.ALERT_ACTIVE)
+        report("ALARM ACTIVE — screen and flashlight strobe active where Android permits.")
         alarmHandler.post(alarmRunnable)
     }
 
@@ -288,6 +356,7 @@ class ReceiverService : Service() {
     }
 
     private fun stopAlarm() {
+        val wasRunning = alarmRunning
         alarmRunning = false
         alarmHandler.removeCallbacks(alarmRunnable)
         tone?.stopTone()
@@ -304,7 +373,41 @@ class ReceiverService : Service() {
             }
         }
         previousAlarmVolume = null
+        if (wasRunning) {
+            alertEffects.stop()
+            unregisterScreenOffReceiver()
+            notifyAlertState(CommandProtocol.ALERT_STOPPED)
+        }
         if (advertising) report("Alarm stopped — receiver is ready.")
+    }
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffRegistered) return
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenOffReceiver, filter)
+        screenOffRegistered = true
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        if (!screenOffRegistered) return
+        try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) { }
+        screenOffRegistered = false
+    }
+
+    private fun notifyAlertState(state: Int) {
+        stateCharacteristic?.value = byteArrayOf(state.toByte())
+        connectedDevices.toList().forEach(::sendAlertState)
+    }
+
+    private fun sendAlertState(device: android.bluetooth.BluetoothDevice) {
+        val characteristic = stateCharacteristic ?: return
+        val value = byteArrayOf(if (alarmRunning) CommandProtocol.ALERT_ACTIVE.toByte() else CommandProtocol.ALERT_STOPPED.toByte())
+        characteristic.value = value
+        try {
+            if (Build.VERSION.SDK_INT >= 33) server?.notifyCharacteristicChanged(device, characteristic, false, value)
+            else @Suppress("DEPRECATION") server?.notifyCharacteristicChanged(device, characteristic, false)
+        } catch (_: Exception) { }
     }
 
     private fun notification(message: String): Notification {
@@ -326,6 +429,7 @@ class ReceiverService : Service() {
 
     override fun onDestroy() {
         stopAlarm()
+        unregisterScreenOffReceiver()
         resetBluetooth()
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, "Receiver stopped. This phone is no longer advertising."))
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
