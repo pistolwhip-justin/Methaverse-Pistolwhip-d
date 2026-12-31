@@ -213,7 +213,7 @@ class ReceiverService : Service() {
                         value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
                     if (responseNeeded) server?.sendResponse(device, requestId,
                         if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null)
-                    if (valid) sendAlertState(device)
+                    if (valid && alarmRunning) sendAlertState(device)
                 }
 
                 override fun onCharacteristicReadRequest(
@@ -297,6 +297,7 @@ class ReceiverService : Service() {
 
     private fun fail(message: String) {
         preparing = false
+        DeviceRegistry.setReceiverEnabled(this, false)
         resetBluetooth()
         report("ERROR — $message")
     }
