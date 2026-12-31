@@ -377,8 +377,8 @@ class ReceiverService : Service() {
         if (wasRunning) {
             alertEffects.stop()
             unregisterScreenOffReceiver()
-            notifyAlertState(CommandProtocol.ALERT_STOPPED)
         }
+        notifyAlertState(CommandProtocol.ALERT_STOPPED)
         if (advertising) report("Alarm stopped — receiver is ready.")
     }
 
