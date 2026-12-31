@@ -107,11 +107,12 @@ class AlertEffects(private val context: Context) {
         } catch (_: Exception) { }
     }
 
+    @Suppress("DEPRECATION")
     private fun showOverlay() {
         try {
             val view = View(context).apply { setBackgroundColor(Color.WHITE) }
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+                else WindowManager.LayoutParams.TYPE_PHONE
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
