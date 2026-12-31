@@ -15,11 +15,18 @@ Phones have an irritating habit of disappearing into cushions, bags, laundry, an
 
 ## 🌌 Roadmap Summary
 
-**Delivered through v0.1.6:** BLE receiver advertising, controller discovery, pairing/bonding, encrypted alarm commands, audible alarm and vibration, and the Samsung One UI-inspired settings screen. The v0.1.5 BLE discovery and remote alarm path was physically tested by the user on Samsung A16/A17 devices. The v0.1.6 build and unit-test workflow passed; its redesigned UI still needs physical validation.
+**Delivered through v0.1.6:** BLE receiver advertising, controller discovery, Android bonding, encrypted alarm commands, audible alarm and vibration, and the Samsung One UI-inspired settings screen. The v0.1.5 BLE discovery and remote alarm path was physically tested by the user on Samsung A16/A17 devices. The v0.1.6 build and unit-test workflow passed; its redesigned UI still needs physical validation.
 
-**Approved next development:** restore receiver advertising after reboot only when it was enabled before reboot; add separate Receiver and Control Quick Settings tiles; support remembered, symmetric pairing with multiple devices; alert all paired advertisers discovered by a controller; add screen and flashlight strobing; stop each receiver independently on screen-off; synchronize controller state until every receiver in the active session has stopped.
+**Approved for v0.2.0 development (not yet implemented):**
+- Restore receiver advertising after reboot only when receiver mode was enabled before restart.
+- Add separate Receiver and Control Quick Settings tiles. Control blinks while searching and is steady while connected; Android/OEM tile-refresh behavior must be validated.
+- Store symmetric remembered pairings for multiple Methaverse devices so phones can alternate roles.
+- Alert every paired Methaverse advertiser discovered during a Control session. Each receiver stops independently; the Control tile stays active until all receivers in that session confirm stop.
+- Add full-screen white/black strobing and best-effort flashlight strobing alongside the existing sound/vibration alarm.
+- Stop a receiver's alerts on screen-off/non-interactive transition. This is a screen-off event trigger, not exclusive detection of a physical power-button press.
+- Show the strobe over the lock screen using full-screen intent where allowed, with permission-guided fallback behavior.
 
-These next features are planned, not delivered in v0.1.6. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+**Known platform dependencies:** Android 14+ full-screen intent access can be denied; flashlight access can fail if camera resources are busy; simultaneous BLE GATT capacity varies by device; background and boot-time foreground-service rules differ by Android release. These are documented in [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), and [decisions](docs/DECISIONS.md).
 
 ## 📂 Repo Structure
 

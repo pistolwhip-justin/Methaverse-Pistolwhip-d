@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased — planned v0.2.0]
+
+### ADDED
+- Approved design for Receiver and Control Quick Settings tiles, conditional receiver reboot recovery, symmetric remembered pairing, multi-receiver alert sessions, receiver status notifications, screen strobing, flashlight strobing, and screen-off stop behavior.
+
+### REMOVED
+- None.
+
+### MODIFIED
+- Project architecture, testing strategy, decisions, and development plan now describe the approved multi-phone feature phase; implementation remains pending.
+
 ## [0.1.6] — 2026-12-28
 
 ### ADDED
@@ -33,15 +44,3 @@
 
 ### MODIFIED
 - Earlier BLE scan and callback implementations were iterated to resolve Samsung device scan-result delivery.
-
-## [Unreleased documentation baseline]
-
-### ADDED
-- Protocol-aligned project documentation under docs/.
-- This versioned changelog and WTFPL license metadata.
-
-### REMOVED
-- None.
-
-### MODIFIED
-- README reorganized to the mandatory eleven-section repository outline; project state is distinguished from planned features.
