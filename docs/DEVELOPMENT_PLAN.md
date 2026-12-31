@@ -24,15 +24,18 @@ Latest prior release: v0.1.6. The core BLE discovery/connection/remote alarm pat
 - Control mode stops local Methaverse advertising; disabling Control does not re-enable advertising.
 
 ## Phase C — Implementation and v0.2.0 test release
-**Status:** implemented in source; automated CI and release verification pending.
+**Status:** implemented and released as a test build.
 - Added receiver role persistence and conditional boot restoration.
 - Added Receiver and Control TileServices, including best-effort search blinking while the tile is listening.
 - Added local remembered pairing registry and retained the existing manual UI pairing path as the first-pairing mechanism.
 - Added multi-device ControlService, independent GATT clients, status notifications, stop aggregation, and a short discovery grace period.
 - Added full-screen alert activity, full-screen notification, overlay fallback, screen-off stop, wake lock, and best-effort flashlight strobe.
 - Added protocol/session unit tests and dedicated CI/release workflows.
+- Published v0.2.0 pre-release with debug APK and SHA256SUMS assets.
 
-**Readiness gate:** unit tests pass; debug APK builds; GitHub Actions verifies APK integrity and SHA-256; v0.2.0 release tag resolves to the exact build commit; APK is retrieved and checksum independently verified; physical device tests are listed separately. The feature cannot be declared behavior-verified until reboot recovery, multiple concurrent receivers, Quick Settings lifecycle, lock-screen display, screen-off stop, and flashlight are exercised on target phones.
+**Automated verification passed:** GitHub Actions run 52916632987 completed successfully on source commit `a9ad0c3d7329112e83986f6ee439833ba887f9df`. Unit tests and debug APK assembly passed; the APK archive was validated; SHA-256 was generated; release assets were published; and tag v0.2.0 was verified to resolve to the exact source commit. The downloaded workflow artifact APK was independently checked against the release checksum.
+
+**Physical validation remains pending:** reboot recovery, multiple concurrent receivers, Quick Settings lifecycle/blinking, lock-screen presentation, screen-off stopping, flashlight strobing, and performance on Samsung A16/A17 have not yet been physically tested. CI success does not establish those behaviors.
 
 ## Versioning
 The feature test release is v0.2.0. Never overwrite v0.1.6.
