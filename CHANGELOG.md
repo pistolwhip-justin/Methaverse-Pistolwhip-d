@@ -1,15 +1,23 @@
 # Changelog
 
-## [Unreleased — planned v0.2.0]
+## [0.2.0] — 2026-12-31
 
 ### ADDED
-- Approved design for Receiver and Control Quick Settings tiles, conditional receiver reboot recovery, symmetric remembered pairing, multi-receiver alert sessions, receiver status notifications, screen strobing, flashlight strobing, and screen-off stop behavior.
+- Receiver and Control Quick Settings tiles with enabled/searching/active state handling.
+- Persisted receiver role state and conditional advertising restoration after device reboot.
+- Remembered paired-device registry with symmetric role reuse.
+- Multi-receiver controller scanning, GATT connections, alert-state notifications, and per-receiver stop aggregation.
+- White/black lock-screen strobe activity, screen-off stop handling, high-priority full-screen notification, overlay fallback, and best-effort flashlight strobe.
+- Automated test coverage for independent receiver session aggregation.
+- Dedicated feature verification and immutable v0.2.0 release workflows.
 
 ### REMOVED
 - None.
 
 ### MODIFIED
-- Project architecture, testing strategy, decisions, and development plan now describe the approved multi-phone feature phase; implementation remains pending.
+- Extends the existing Methaverse GATT service with a receiver alert-state notification characteristic while preserving the existing service and command UUIDs.
+- Control mode disables local receiver advertising and does not automatically re-enable it when Control ends.
+- README, architecture, development plan, testing, and decisions updated to describe the v0.2.0 implementation and its limitations.
 
 ## [0.1.6] — 2026-12-28
 
