@@ -51,6 +51,7 @@ class ControlService : Service() {
 
     private val clients = ConcurrentHashMap<String, BluetoothGatt>()
     private val active = ConcurrentHashMap.newKeySet<String>()
+    private val connecting = ConcurrentHashMap.newKeySet<String>()
     private val seen = ConcurrentHashMap.newKeySet<String>()
     private val pendingCommands = ConcurrentHashMap<BluetoothGatt, BluetoothGattCharacteristic>()
     private val main = Handler(Looper.getMainLooper())
@@ -58,7 +59,7 @@ class ControlService : Service() {
     private var stopRequested = false
     private var hadReceiver = false
     private val discoveryGrace = Runnable {
-        if (active.isEmpty() && hadReceiver && !stopRequested) stopSession("All discovered receivers stopped; discovery window completed.")
+        if (active.isEmpty() && connecting.isEmpty() && hadReceiver && !stopRequested) stopSession("All discovered receivers stopped; discovery window completed.")
     }
 
     private val scanCallback = object : ScanCallback() {
@@ -118,6 +119,9 @@ class ControlService : Service() {
         val address = try { result.device.address } catch (_: Exception) { return }
         if (!DeviceRegistry.contains(this, address) || !seen.add(address)) return
         hadReceiver = true
+        connecting.add(address)
+        main.removeCallbacks(discoveryGrace)
+        setState(this, if (stopRequested) STOPPING else SEARCHING)
         connect(result.device)
     }
 
@@ -128,8 +132,10 @@ class ControlService : Service() {
                 override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                     if (status != BluetoothGatt.GATT_SUCCESS) {
                         clients.remove(address)
+                        connecting.remove(address)
                         g.close()
                         scheduleRetry(address)
+                        updateAggregate()
                         return
                     }
                     if (newState == BluetoothProfile.STATE_CONNECTED) {
@@ -138,29 +144,37 @@ class ControlService : Service() {
                     } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                         clients.remove(address)
                         pendingCommands.remove(g)
+                        connecting.remove(address)
                         g.close()
                         if (active.contains(address)) scheduleRetry(address)
+                        else updateAggregate()
                     }
                 }
 
                 override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-                    if (status != BluetoothGatt.GATT_SUCCESS) { scheduleRetry(address); return }
-                    val service = g.getService(CommandProtocol.SERVICE_UUID) ?: run { scheduleRetry(address); return }
-                    val state = service.getCharacteristic(CommandProtocol.STATE_UUID) ?: run { scheduleRetry(address); return }
-                    val command = service.getCharacteristic(CommandProtocol.COMMAND_UUID) ?: run { scheduleRetry(address); return }
-                    if (!g.setCharacteristicNotification(state, true)) { scheduleRetry(address); return }
-                    val descriptor = state.getDescriptor(CommandProtocol.CCCD_UUID) ?: run { scheduleRetry(address); return }
+                    if (status != BluetoothGatt.GATT_SUCCESS) { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
+                    val service = g.getService(CommandProtocol.SERVICE_UUID) ?: run { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
+                    val state = service.getCharacteristic(CommandProtocol.STATE_UUID) ?: run { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
+                    val command = service.getCharacteristic(CommandProtocol.COMMAND_UUID) ?: run { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
+                    if (!g.setCharacteristicNotification(state, true)) { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
+                    val descriptor = state.getDescriptor(CommandProtocol.CCCD_UUID) ?: run { connecting.remove(address); scheduleRetry(address); updateAggregate(); return }
                     @Suppress("DEPRECATION")
                     descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                     @Suppress("DEPRECATION")
-                    if (g.writeDescriptor(descriptor)) pendingCommands[g] = command else scheduleRetry(address)
+                    if (g.writeDescriptor(descriptor)) pendingCommands[g] = command else { connecting.remove(address); scheduleRetry(address); updateAggregate() }
                 }
 
                 override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
                     if (status != BluetoothGatt.GATT_SUCCESS) { scheduleRetry(address); return }
-                    val command = pendingCommands[g] ?: return
-                    if (writeCommand(g, command, if (stopRequested) CommandProtocol.STOP_ALARM else CommandProtocol.START_ALARM)) {
-                        active.add(address)
+                    val command = pendingCommands.remove(g) ?: return
+                    val requested = if (stopRequested) CommandProtocol.STOP_ALARM else CommandProtocol.START_ALARM
+                    if (writeCommand(g, command, requested)) {
+                        connecting.remove(address)
+                        if (requested == CommandProtocol.START_ALARM) active.add(address)
+                        updateAggregate()
+                    } else {
+                        connecting.remove(address)
+                        scheduleRetry(address)
                         updateAggregate()
                     }
                 }
@@ -242,21 +256,21 @@ class ControlService : Service() {
         stopRequested = true
         stopScanning()
         setState(this, STOPPING)
-        if (clients.isEmpty() && active.isEmpty()) { stopSession("Control stopped; no receiver was connected."); return }
+        if (clients.isEmpty() && active.isEmpty() && connecting.isEmpty()) { stopSession("Control stopped; no receiver was connected."); return }
         clients.forEach { (address, gatt) ->
             val command = gatt.getService(CommandProtocol.SERVICE_UUID)?.getCharacteristic(CommandProtocol.COMMAND_UUID)
             if (command != null) writeCommand(gatt, command, CommandProtocol.STOP_ALARM)
             else if (!active.contains(address)) clients.remove(address)
         }
         main.postDelayed({
-            if (active.isEmpty()) stopSession("All receiver alerts stopped.")
+            if (active.isEmpty() && connecting.isEmpty()) stopSession("All receiver alerts stopped.")
             else {
                 setState(this, STOPPING)
                 clients.forEach { (_, gatt) ->
                     val command = gatt.getService(CommandProtocol.SERVICE_UUID)?.getCharacteristic(CommandProtocol.COMMAND_UUID)
                     if (command != null) writeCommand(gatt, command, CommandProtocol.STOP_ALARM)
                 }
-                main.postDelayed({ if (active.isEmpty()) stopSession("All receiver alerts stopped.") }, 1800L)
+                main.postDelayed({ if (active.isEmpty() && connecting.isEmpty()) stopSession("All receiver alerts stopped.") else if (active.isNotEmpty() || connecting.isNotEmpty()) requestStopAll() }, 1800L)
             }
         }, 1800L)
     }
@@ -267,8 +281,10 @@ class ControlService : Service() {
             hadReceiver = true
             setState(this, if (stopRequested) STOPPING else ACTIVE)
             updateNotification("Alerting ${active.size} Methaverse receiver(s)")
-        } else if (hadReceiver && stopRequested) {
+        } else if (hadReceiver && stopRequested && connecting.isEmpty()) {
             stopSession("Every receiver in this session confirmed stop.")
+        } else if (hadReceiver && stopRequested) {
+            setState(this, STOPPING)
         } else if (hadReceiver) {
             setState(this, SEARCHING)
             updateNotification("Checking for additional paired receivers…")
@@ -282,7 +298,7 @@ class ControlService : Service() {
         main.removeCallbacks(discoveryGrace)
         stopScanning()
         clients.values.forEach { try { it.disconnect(); it.close() } catch (_: Exception) { } }
-        clients.clear(); active.clear(); pendingCommands.clear()
+        clients.clear(); active.clear(); connecting.clear(); pendingCommands.clear()
         setState(this, IDLE)
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
