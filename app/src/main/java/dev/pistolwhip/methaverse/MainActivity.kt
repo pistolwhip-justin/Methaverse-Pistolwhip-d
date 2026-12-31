@@ -265,8 +265,9 @@ class MainActivity : Activity() {
 
     private fun stopReceiver() {
         try {
+            val wasReceiverEnabled = DeviceRegistry.isReceiverEnabled(this)
             DeviceRegistry.setReceiverEnabled(this, false)
-            startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
+            if (wasReceiverEnabled) startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
             status.text = "Receiver turned off. This phone is no longer advertising."
         } catch (e: Exception) {
             status.text = "Could not stop the receiver: ${e.javaClass.simpleName}: ${e.message}"
@@ -371,8 +372,9 @@ class MainActivity : Activity() {
     }
 
     private fun startScan() {
+        val wasReceiverEnabled = DeviceRegistry.isReceiverEnabled(this)
         DeviceRegistry.setReceiverEnabled(this, false)
-        try { startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP)) } catch (_: Exception) { }
+        if (wasReceiverEnabled) try { startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP)) } catch (_: Exception) { }
         val bt = adapter
         if (bt == null || !bt.isEnabled) {
             setSwitchChecked(controllerSwitch, false)
