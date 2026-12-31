@@ -106,9 +106,6 @@ class TilePermissionActivity : Activity() {
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray, unused: Int) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    }
 
     private fun startRequestedService() {
         if (action == ReceiverService.ACTION_START) {
