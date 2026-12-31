@@ -77,7 +77,7 @@ class ControlService : Service() {
             return START_NOT_STICKY
         }
         DeviceRegistry.setReceiverEnabled(this, false)
-        startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
+        if (DeviceRegistry.isReceiverEnabled(this)) startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
         startScanning()
         return START_STICKY
     }
@@ -155,7 +155,7 @@ class ControlService : Service() {
                 override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
                     if (status != BluetoothGatt.GATT_SUCCESS) { scheduleRetry(address); return }
                     val command = pendingCommands[g] ?: return
-                    if (writeCommand(g, command, CommandProtocol.START_ALARM)) {
+                    if (writeCommand(g, command, if (stopRequested) CommandProtocol.STOP_ALARM else CommandProtocol.START_ALARM)) {
                         active.add(address)
                         updateAggregate()
                     }
@@ -218,8 +218,9 @@ class ControlService : Service() {
 
     private fun requestStopAll() {
         stopRequested = true
+        stopScanning()
         setState(this, STOPPING)
-        if (clients.isEmpty()) { stopSession("Control stopped; no receiver was connected."); return }
+        if (clients.isEmpty() && active.isEmpty()) { stopSession("Control stopped; no receiver was connected."); return }
         clients.forEach { (address, gatt) ->
             val command = gatt.getService(CommandProtocol.SERVICE_UUID)?.getCharacteristic(CommandProtocol.COMMAND_UUID)
             if (command != null) writeCommand(gatt, command, CommandProtocol.STOP_ALARM)
