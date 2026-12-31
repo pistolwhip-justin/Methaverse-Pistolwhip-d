@@ -51,6 +51,7 @@ class TilePermissionActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 94) { requestSpecialAccess(); return }
         if (requestCode != REQUEST_PERMISSIONS) return
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) requestOptionalCamera()
         else finish()
@@ -81,7 +82,9 @@ class TilePermissionActivity : Activity() {
     }
 
     private fun requestOverlayOrStart() {
-        if (action == ReceiverService.ACTION_START && !Settings.canDrawOverlays(this)) {
+        val fsiAllowed = Build.VERSION.SDK_INT < 34 ||
+            (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).canUseFullScreenIntent()
+        if (action == ReceiverService.ACTION_START && !fsiAllowed && !Settings.canDrawOverlays(this)) {
             stage = 2
             try {
                 startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
