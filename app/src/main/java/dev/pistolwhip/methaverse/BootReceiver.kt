@@ -14,7 +14,7 @@ class BootReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service)
             else context.startService(service)
         } catch (_: Exception) {
-            DeviceRegistry.setReceiverEnabled(context, false)
+            // Keep the user's saved receiver intent; a later manual start can retry.
         }
     }
 }
