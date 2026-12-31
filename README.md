@@ -16,9 +16,9 @@ Phones have an irritating habit of disappearing into cushions, bags, laundry, an
 
 ## 🌌 Roadmap Summary
 
-**Delivered in v0.2.0 test build:** two Quick Settings tiles; persisted receiver enablement with conditional reboot restoration; remembered device registry; continuous multi-receiver controller scanning; independent receiver alert-state notifications; white/black screen strobe; best-effort flashlight strobe; screen-off stop; lock-screen full-screen notification and overlay fallback; existing sound/vibration alarm retained.
+**v0.2.0 test release published:** separate Receiver and Control Quick Settings tiles; persisted receiver enablement with conditional reboot restoration; remembered device registry; multi-receiver controller scanning; independent receiver alert-state notifications; white/black screen strobe; best-effort flashlight strobe; screen-off stop; full-screen notification and overlay fallback; existing sound/vibration alarm retained.
 
-The core BLE discovery/connection/alarm path was physically tested by the user on Samsung A16/A17 in the earlier 0.1.5 baseline. v0.2.0 automated build and physical-device validation must be distinguished; multi-phone concurrency, reboot, tile lifecycle, lock-screen and flashlight behavior require device testing.
+GitHub Actions run **52916632987** passed unit tests, debug APK assembly, APK ZIP integrity validation, SHA-256 generation, release publication, and tag-to-source-commit verification. The APK's SHA-256 was independently rechecked after downloading the workflow artifact. This is automated build verification, not physical-device validation.
 
 **Known deviations/limitations:** the requested IconScout asset pages could not be retrieved for exact artwork/license verification, so the test build uses app-owned monochrome antenna/search vector approximations. Android may restrict full-screen presentation, overlays, camera torch use, and simultaneous BLE connections. The Control tile's blink animation is best-effort while Quick Settings is visible.
 
@@ -35,6 +35,7 @@ The core BLE discovery/connection/alarm path was physically tested by the user o
 │   ├── CONTRIBUTING.md
 │   ├── DECISIONS.md
 │   ├── DEVELOPMENT_PLAN.md
+│   ├── RELEASE.md
 │   ├── TESTING.md
 │   └── ARCHIVE/                 Conversation pointer archive (pending setup)
 ├── CHANGELOG.md

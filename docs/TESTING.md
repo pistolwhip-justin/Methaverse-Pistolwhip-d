@@ -1,13 +1,20 @@
 # Testing and Validation
 
-## Automated checks
-Run:
+## Automated v0.2.0 verification — passed
+GitHub Actions run [52916632987](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/actions/runs/52916632987) completed successfully on commit `a9ad0c3d7329112e83986f6ee439833ba887f9df`.
 
-```bash
-./gradlew --no-daemon testDebugUnitTest assembleDebug
-```
+- `testDebugUnitTest` passed.
+- `assembleDebug` passed.
+- APK ZIP integrity check passed.
+- SHA-256 generated and independently rechecked against the downloaded workflow artifact.
+- GitHub Release v0.2.0 was published with APK and SHA256SUMS assets.
+- Tag v0.2.0 resolves to the exact build source commit.
 
-The current suite includes command-protocol tests and pure session-aggregation tests verifying that one receiver stopping does not stop another and that a session completes only when all receivers stop. The dedicated feature workflow also checks APK existence and ZIP integrity. The release workflow calculates SHA-256, publishes APK and checksum assets, and verifies exact tag-to-source commit identity.
+APK SHA-256:
+`3f24cf5debf2476ff0e723da0673cf2a631e879d7b0aec9ad34d9abebdbad6ab`
+
+## Unit test coverage
+The suite includes command-protocol tests and pure session-aggregation tests verifying that one receiver stopping does not stop another and that a session completes only when all receivers stop.
 
 ## Regression checks
 - Receiver advertises and reports READY only after Android confirms advertising.
@@ -24,7 +31,7 @@ The current suite includes command-protocol tests and pure session-aggregation t
 - Control tile tap sends STOP to all active connections.
 - Local phone-to-phone behavior remains independent of Wi-Fi, mobile data, and internet.
 
-## Physical-device test matrix
+## Physical-device test matrix — pending
 Use Samsung A16 and A17 where possible; record Android and One UI versions.
 
 1. Add both QS tiles, remove/re-add them, and verify labels, icons, system tint, and enabled/disabled states.
@@ -43,7 +50,7 @@ Use Samsung A16 and A17 where possible; record Android and One UI versions.
 14. Test one paired phone leaving range during an alert; verify Control does not falsely count it stopped.
 
 ## Release verification
-After CI, retrieve the published APK, independently inspect archive integrity and SHA-256, and verify the direct release asset URL. Physical installation and behavior verification must be reported separately. The release is a debug/sideload test build, not a production-signed distribution.
+The published release is [v0.2.0](https://github.com/pistolwhip-justin/Methaverse-Pistolwhip-d/releases/tag/v0.2.0). The exact APK is independently verified; see [RELEASE.md](RELEASE.md) for direct asset URL and checksum. Physical installation and behavior verification must be reported separately. The release is a debug/sideload test build, not a production-signed distribution.
 
 ## Platform limitations
 Android TileService lifecycle and OEM refresh cadence may constrain tile blinking. Full-screen-intent access can be denied on Android 14+. Overlay permission may not override every lock-screen restriction. Camera torch control may fail due to missing flash hardware or camera resource contention. Simultaneous BLE connections are hardware/stack-dependent. These checks cannot be marked passed by compilation alone.
