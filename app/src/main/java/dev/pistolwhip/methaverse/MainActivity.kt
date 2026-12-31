@@ -265,7 +265,9 @@ class MainActivity : Activity() {
 
     private fun stopReceiver() {
         try {
-            stopService(Intent(this, ReceiverService::class.java))
+            val wasReceiverEnabled = DeviceRegistry.isReceiverEnabled(this)
+            DeviceRegistry.setReceiverEnabled(this, false)
+            if (wasReceiverEnabled) startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
             status.text = "Receiver turned off. This phone is no longer advertising."
         } catch (e: Exception) {
             status.text = "Could not stop the receiver: ${e.javaClass.simpleName}: ${e.message}"
@@ -370,6 +372,9 @@ class MainActivity : Activity() {
     }
 
     private fun startScan() {
+        val wasReceiverEnabled = DeviceRegistry.isReceiverEnabled(this)
+        DeviceRegistry.setReceiverEnabled(this, false)
+        if (wasReceiverEnabled) try { startService(Intent(this, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP)) } catch (_: Exception) { }
         val bt = adapter
         if (bt == null || !bt.isEnabled) {
             setSwitchChecked(controllerSwitch, false)
@@ -526,6 +531,7 @@ class MainActivity : Activity() {
                 override fun onServicesDiscovered(g: BluetoothGatt, statusCode: Int) {
                     val characteristic = if (statusCode == BluetoothGatt.GATT_SUCCESS) g.getService(serviceUuid)?.getCharacteristic(commandUuid) else null
                     val ready = characteristic != null
+                    if (ready && device.bondState == BluetoothDevice.BOND_BONDED) DeviceRegistry.remember(this@MainActivity, device)
                     runOnUiThread {
                         alarmSwitch.isEnabled = ready
                         setSwitchChecked(alarmSwitch, false)

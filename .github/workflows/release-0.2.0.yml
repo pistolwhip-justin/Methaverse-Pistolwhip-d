@@ -1,0 +1,110 @@
+name: Release Methaverse Pistolwhip'd 0.2.0
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check immutable release state
+        id: release_guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.2.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            asset_count="$(gh release view v0.2.0 --repo "${{ github.repository }}" --json assets --jq '.assets | map(select(.name == "Methaverse-Pistolwhipd-0.2.0-debug.apk" or .name == "SHA256SUMS.txt")) | length')"
+            if [ "$asset_count" = "2" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "The immutable 0.2.0 release and expected assets already exist; leaving them unchanged."
+              exit 0
+            fi
+            echo "Release v0.2.0 exists but is incomplete or inconsistent; refusing to overwrite it."
+            exit 1
+          fi
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v0.2.0" >/dev/null 2>&1; then
+            echo "Tag v0.2.0 already exists without the expected release; refusing to reuse it."
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run unit tests and assemble test APK
+        if: steps.release_guard.outputs.skip != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Methaverse-Pistolwhipd-0.2.0-debug.apk
+          file release/Methaverse-Pistolwhipd-0.2.0-debug.apk
+          unzip -t release/Methaverse-Pistolwhipd-0.2.0-debug.apk
+          sha256sum release/Methaverse-Pistolwhipd-0.2.0-debug.apk | tee release/SHA256SUMS.txt
+
+      - name: Publish immutable GitHub Release
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0
+          target_commitish: ${{ github.sha }}
+          name: Methaverse Pistolwhip'd 0.2.0 — Multi-Phone Quick Settings Test
+          draft: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            release/Methaverse-Pistolwhipd-0.2.0-debug.apk
+            release/SHA256SUMS.txt
+          body: |
+            ## Methaverse Pistolwhip'd 0.2.0 — multi-phone Quick Settings test
+
+            - Adds separate Methaverse Receiver and Methaverse Control Quick Settings tiles.
+            - Receiver advertising state is persisted and restored after reboot only when enabled before restart.
+            - Control disables local receiver advertising and does not automatically re-enable it when Control is stopped.
+            - Adds symmetric remembered pairing and a controller coordinator for multiple paired Methaverse receivers.
+            - Adds receiver alert-state notifications so each receiver can stop independently; Control remains active until every discovered receiver confirms stop.
+            - Adds white/black full-screen alert strobe, screen-off stop handling, high-priority full-screen notification, overlay fallback, and best-effort flashlight strobe.
+            - Existing sound and vibration alert remain.
+            - Tile icons are app-owned monochrome antenna/search vectors. The requested IconScout asset pages could not be retrieved for exact file/license verification; these vectors are a provisional visual match, not the referenced IconScout artwork.
+            - Android/OEM restrictions mean tile blinking, lock-screen launch, flashlight access, and simultaneous GATT capacity require physical testing.
+            - Debug/sideload test APK; not production-signed.
+
+      - name: Verify release tag resolves to exact build commit
+        if: steps.release_guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: |
+          tag_json="$(gh api "repos/${{ github.repository }}/git/ref/tags/v0.2.0")"
+          tag_type="$(jq -r '.object.type' <<< "$tag_json")"
+          tag_object_sha="$(jq -r '.object.sha' <<< "$tag_json")"
+          if [ "$tag_type" = "tag" ]; then
+            tag_commit_sha="$(gh api "repos/${{ github.repository }}/git/tags/$tag_object_sha" --jq '.object.sha')"
+          else
+            tag_commit_sha="$tag_object_sha"
+          fi
+          echo "Expected source commit: $EXPECTED_SOURCE_SHA"
+          echo "Tag resolves to commit: $tag_commit_sha"
+          test "$tag_commit_sha" = "$EXPECTED_SOURCE_SHA"
+
+      - name: Upload exact published APK for in-chat delivery
+        if: steps.release_guard.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: methaverse-published-apk-0.2.0
+          path: |
+            release/Methaverse-Pistolwhipd-0.2.0-debug.apk
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

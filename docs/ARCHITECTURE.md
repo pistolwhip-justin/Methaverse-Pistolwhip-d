@@ -1,50 +1,52 @@
 # Architecture
 
-## Current implementation through v0.1.6
+## Application identity and toolchain
 
-Methaverse is a Kotlin Android application (namespace/application ID `dev.pistolwhip.methaverse`) with minSdk 26, compileSdk 35, and targetSdk 35.
+Methaverse is a Kotlin Android application (namespace/application ID `dev.pistolwhip.methaverse`) with minSdk 26, compileSdk 35, and targetSdk 35. The debug application ID retains the existing `.debug` suffix. The project uses JDK 17, Gradle Wrapper 8.9, Android Gradle Plugin 8.7.3, and Kotlin 2.0.21.
 
-### Receiver
-`ReceiverService` runs as a foreground service, opens a Bluetooth GATT server, registers the Methaverse primary service, and starts connectable BLE advertising. The service exposes an encrypted-write command characteristic. It handles START_ALARM and STOP_ALARM commands, repeating alarm audio, vibration, and restoration of the previous alarm-stream volume.
+## Receiver
 
-### Controller
-`MainActivity` starts a system-managed PendingIntent BLE scan. Scan results are forwarded through `BleScanBroadcastReceiver`; the activity checks the exact Methaverse service UUID, connects as a GATT client, requests Android bonding when needed, discovers the command characteristic, and writes the one-byte alarm command.
+`ReceiverService` runs as a foreground service with the connected-device type for BLE advertising and adds media-playback type while the alarm is active. It opens a Bluetooth GATT server, advertises the existing Methaverse primary service, and exposes:
+- the existing encrypted-write command characteristic;
+- a new encrypted-read/notify alert-state characteristic with a CCCD.
 
-### UI
-The main activity uses native Android views and switches, a black page surface, system typography, and One UI-inspired spacing.
+It handles START_ALARM and STOP_ALARM commands, repeating alarm audio, vibration, alarm-volume restoration, and per-client alert-state notifications. Bonded controller addresses are stored in `DeviceRegistry`.
 
-### Data and connectivity
-There is no internet permission, account, analytics, or cloud dependency. BLE pairing/bonding is managed by Android. The current app does not maintain its own persistent multi-device registry.
+A dynamic `ACTION_SCREEN_OFF` receiver exists only while an alert is active. A screen-off/non-interactive transition stops the local alert stack and notifies connected controllers.
 
-## Approved v0.2.0 target architecture
+## Alert effects
 
-### Persistent role state and reboot recovery
-Persist receiver-enabled state only after receiver activation succeeds, and clear it when the user disables Receiver or Control mode intentionally stops local advertising. A boot-completed receiver may restore BLE advertising only when that persisted state is true. The boot path must start the receiver foreground service with the connected-device type only; Android 15+ disallows launching mediaPlayback and camera foreground-service types from BOOT_COMPLETED receivers. The service must not begin an alarm on boot.
+`AlertEffects` manages the white/black `AlertActivity`, a high-priority full-screen notification, an overlay fallback when full-screen-intent access is unavailable and overlay permission is granted, a bounded screen wake lock, and best-effort flashlight strobing through `CameraManager.setTorchMode`. Sound/vibration remain independent so camera or display presentation failures do not intentionally suppress the original alarm. Torch access can fail due to permission, device capability, camera resource contention, or Android background restrictions.
 
-### Quick Settings
-Declare separate exported-to-System `TileService` components for Receiver and Control with appropriate QS intent filters and labels. Use active-tile mode and request state refreshes from the running coordinator. The Receiver tile reflects persisted advertising state. The Control tile is inactive when off, active while searching/connected/alerting, and unavailable only for a genuine temporary inability to operate. Searching animation is a best-effort periodic icon/state update while the tile is visible; Android controls TileService binding and OEM refresh cadence, so tile animation must be validated on Samsung One UI.
+## Controller
 
-The tile artwork must use the user's requested IconScout antenna and search assets if the exact downloadable assets and applicable license can be verified. The linked asset pages were inaccessible to the research tool at design time. Do not silently replace those assets with unrelated art; use clearly matching monochrome vector fallbacks only if the source assets cannot be obtained and the implementation documents that deviation.
+`ControlService` runs as a connected-device foreground service and scans continuously while Control is enabled. It matches advertisements against the remembered paired-device address registry, creates independent GATT clients, enables state notifications, and starts each discovered paired receiver. A per-address active set tracks independent alert sessions. A receiver is removed from the active set only after its STOPPED notification is received. A disconnected receiver remains pending and is retried rather than being counted as stopped.
 
-### Symmetric remembered pairing
-Maintain a local registry of paired Methaverse device addresses and display names. A successful secure bond/connection should register the peer on both sides so either phone can become receiver or controller. Do not treat arbitrary unpaired advertisers as eligible alert targets. Preserve the existing BLE service and command UUIDs and encrypted writes.
+After all currently active receivers stop, the controller keeps a short five-second discovery grace period to catch other paired advertisers that were already in range but had not completed connection setup. If no additional receiver is found, Control ends. Tapping Control while active stops scanning and sends STOP to connected receivers; pending connections complete into a STOP request rather than starting a new alert.
 
-### Multi-receiver controller
-Scan continuously while Control is enabled. Match advertisements against the remembered paired-device registry, then create an independent GATT client/session record per matching receiver. Do not assume a universal simultaneous connection limit. Connect with bounded retry/backoff and preserve separate states: discovered, connecting, connected, alerting, stop-confirmed, and temporarily unreachable. Alert every paired receiver discovered during the active session, not only the first. A receiver that disappears without a stop confirmation remains unresolved and must not be counted as stopped.
+The existing `MainActivity` controller switch remains as the initial/manual pairing path. After bonding and successful service discovery it remembers the peer address; the receiver remembers its controller when it receives the encrypted command. Either phone can then alternate roles.
 
-Extend the GATT service with a receiver-to-controller alert-state notification characteristic and CCCD. Keep command writes and state notifications independently addressable. The receiver sends an alert-active notification after all local alert components start and an alert-stopped notification only after local sound, vibration, flashlight, and screen strobe are stopped. The controller turns Control off only when every receiver in that session is stop-confirmed. A tap on Control while active sends STOP to all active sessions and stops scanning; each receiver can independently stop itself on screen-off.
+## Quick Settings
 
-### Receiver alert stack
-The existing sound/vibration alert remains. Add a full-screen activity that alternates white and black while keeping the display awake and presenting over the lock screen when Android permits. Launch it through a high-priority full-screen notification after checking full-screen-intent access; guide the user to the special-access setting when appropriate. Overlay permission is an explicitly allowed fallback, but it does not bypass Android's background activity-start or display-wakeup restrictions. Keep the limitation visible when neither presentation path can show the strobe over a locked/off display.
+`ReceiverTileService` reflects persisted receiver advertising state. `ControlTileService` reflects searching, active, stopping, and idle state. The Control tile alternates its search icon while the QS listening lifecycle is active. Android and OEMs control tile binding and refresh cadence, so blinking is best-effort while Quick Settings is visible rather than a guaranteed continuous animation when hidden. System tile state tint and background shape are used.
 
-Add best-effort flashlight strobing using CameraManager torch APIs after CAMERA permission is granted and a flash-capable camera is found. Torch failure must not stop sound, vibration, or screen strobe. Camera resource contention and Android while-in-use/foreground-service restrictions require defensive failure handling. Do not launch a camera foreground service from the boot receiver.
+The current tile icon drawables are app-owned monochrome antenna/search vector approximations. The exact IconScout assets requested by the user could not be retrieved from their supplied pages for file and license verification, so the exact artwork remains an outstanding visual replacement.
 
-Register a dynamic screen-off/non-interactive receiver while the alert is active. Treat that event as the stop trigger requested by the user. This is not a reliable hardware-key-specific event: Android can send screen-off for other transitions too. Stop all alert components, release wake locks, restore prior alarm volume, and send the per-receiver stop notification.
+## Persistence and reboot recovery
 
-## Constraints and unresolved platform behavior
-- Android TileService is system-bound and may be unbound outside its listening lifecycle; periodic tile animation cannot be assumed to run continuously while hidden.
-- Android 14+ full-screen-intent access is a special app access that can be denied. If denied, lock-screen strobe availability is reduced.
-- Flashlight mode may fail when camera hardware is unavailable or busy.
-- Simultaneous BLE GATT capacity is device-specific; do not claim unlimited receiver capacity. Test multiple connections on the A16/A17 hardware.
-- Android 15+ blocks BOOT_COMPLETED launches of mediaPlayback and camera foreground services. Boot recovery is limited to receiver advertising under the connected-device foreground-service type.
-- BLE random/private address behavior and bonding identity must be tested before using device address as the sole persistent key.
+`DeviceRegistry` stores remembered bonded device addresses and the receiver-enabled preference in app-private SharedPreferences. The preference is set only after Android confirms advertising has started and cleared when Receiver is intentionally disabled or Control disables local advertising.
+
+`BootReceiver` starts `ReceiverService` only when the saved receiver-enabled preference is true. The boot-started service declares/uses connected-device foreground-service type only and does not start the alarm. Android 15+ prohibits BOOT_COMPLETED launches of mediaPlayback and camera foreground-service types.
+
+## Connectivity and privacy
+
+There is no internet permission, account, analytics, or cloud dependency. BLE pairing/bonding is managed by Android. The device registry stores Bluetooth addresses locally. The controller only auto-alerts devices already remembered through a successful bonded Methaverse connection.
+
+## Platform constraints and known limitations
+
+- Android 14+ full-screen-intent access is special app access and may be denied. The permission gate directs users to its settings; overlay permission is the allowed fallback. Neither path guarantees every OEM lock-screen presentation.
+- CameraManager torch mode can fail if no flash unit exists, CAMERA permission is absent, or camera resources are busy/restricted. Other alert modes continue.
+- A screen-off broadcast is not exclusive to the physical power button; other non-interactive transitions can also trigger the requested stop.
+- Simultaneous BLE GATT capacity is device-specific. The implementation has no universal fixed receiver cap; practical concurrency and retry behavior require Samsung A16/A17 testing.
+- The five-second discovery grace is a compromise to catch additional advertisers while allowing the Control tile to turn off promptly after all current receivers stop.
+- IconScout exact asset integration remains pending; current vectors are provisional.
